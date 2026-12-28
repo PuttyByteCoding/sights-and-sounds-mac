@@ -178,30 +178,6 @@ struct BrowseView: View {
                     }
                 }
                 ToolbarItem {
-                    Button(action: { openAux(.importMedia) }) {
-                        Destination.importMedia.label
-                    }
-                    .help("Add source folders and scan them for new files")
-                }
-                ToolbarItem {
-                    Button(action: { openAux(.categories) }) {
-                        Destination.tagManager.label
-                    }
-                    .help("Author this library's vocabulary — categories, tags, aliases and fields")
-                }
-                ToolbarItem {
-                    Button(action: { openAux(.itemsToDelete) }) {
-                        Destination.itemsToDelete.label
-                    }
-                    .help("Everything marked for deletion, waiting for you to confirm")
-                }
-                ToolbarItem {
-                    Button(action: { openAux(.watched) }) {
-                        Destination.history.label
-                    }
-                    .help("What you have played, and where you stopped")
-                }
-                ToolbarItem {
                     Menu {
                         Button(action: { openWindow(id: "properties", value: model.libraryID) }) {
                             Destination.libraryProperties.label
@@ -251,12 +227,6 @@ struct BrowseView: View {
                     }
                     .help("Properties, organise, maintenance, tag analysis, back up, write tags, purge")
                 }
-                ToolbarItem {
-                    LogWindowButton()
-                }
-                ToolbarItem {
-                    TasksWindowButton()
-                }
             }
         }
         // ⌃K over the library window: one field reaching windows,
@@ -265,6 +235,7 @@ struct BrowseView: View {
         // the focused window — a menu item is findable, a bare shortcut
         // is not.
         .focusedSceneValue(\.commandPalette, $showPalette)
+        .focusedSceneValue(\.viewOptions, model.playerRequest == nil ? $showViewOptions : nil)
         .sheet(isPresented: $showPalette) {
             CommandPalette().environment(model)
         }

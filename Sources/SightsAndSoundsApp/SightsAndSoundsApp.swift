@@ -179,7 +179,7 @@ struct SightsAndSoundsApp: App {
                 .appWindowAppearance()
         }
 
-        Window("Log", id: "log") {
+        Window(Destination.log.title, id: "log") {
             LogView()
                 .uiZoomed()
                 .appWindowAppearance()
@@ -741,7 +741,18 @@ struct CommandPaletteFocusKey: FocusedValueKey {
     typealias Value = Binding<Bool>
 }
 
+/// The focused grid's "show the view options" switch, for Library ▸ View
+/// Options…. Nil while the window shows a player, which has no tiles.
+struct ViewOptionsFocusKey: FocusedValueKey {
+    typealias Value = Binding<Bool>
+}
+
 extension FocusedValues {
+    var viewOptions: Binding<Bool>? {
+        get { self[ViewOptionsFocusKey.self] }
+        set { self[ViewOptionsFocusKey.self] = newValue }
+    }
+
     var browseModel: BrowseModel? {
         get { self[BrowseModelFocusKey.self] }
         set { self[BrowseModelFocusKey.self] = newValue }
@@ -795,9 +806,43 @@ struct OpenLibraryCommand: View {
     }
 }
 
-/// The Library menu: one window per workspace, every one of them
-/// per-library. Enabled only while a library window has focus — with no
-/// library in front there is nothing coherent for them to open.
+/// What the Library menu lists, in order, and the key each has with ⌥⌘.
+/// A table, so a test can hold every destination to being in it once.
+enum LibraryMenu {
+    struct Entry {
+        let destination: Destination
+        var key: Character?
+    }
+
+    /// Groups, with a divider between each.
+    static let groups: [[Entry]] = [
+        [
+            Entry(destination: .tagManager, key: "1"),
+            Entry(destination: .importMedia, key: "2"),
+            Entry(destination: .itemsToDelete, key: "3"),
+            Entry(destination: .playbackIssues),
+            Entry(destination: .organise, key: "4"),
+            Entry(destination: .maintenance, key: "5"),
+            Entry(destination: .tagAnalysis, key: "6"),
+            Entry(destination: .history, key: "7"),
+        ],
+        // ⌘I, the Mac's Get Info key, given where the menu is built. It
+        // was ⌥⌘8, which macOS keeps for Accessibility Zoom on/off — it
+        // never reached the app for anyone with that shortcut enabled.
+        [Entry(destination: .libraryProperties)],
+        [
+            Entry(destination: .backgroundTasks, key: "9"),
+            Entry(destination: .log, key: "0"),
+        ],
+    ]
+
+    static var entries: [Entry] { groups.flatMap { $0 } }
+}
+
+/// The Library menu: every window the app opens over a library, the
+/// grid's view options, and the app's own two windows. All but those two
+/// are enabled only while a library window has focus — with no library
+/// in front there is nothing coherent for them to open.
 ///
 /// Operations is deliberately absent — it opens against a selection of
 /// items (`AuxWindowRequest.itemIDs`), which a menu bar does not have.
@@ -805,50 +850,52 @@ struct OpenLibraryCommand: View {
 /// Titles and icons come from `Destination`, the one table the toolbar
 /// and the command palette read as well.
 struct LibraryMenuCommands: View {
-    @Environment(AppModel.self) private var model
     @Environment(\.openWindow) private var openWindow
     @FocusedValue(\.openLibraryID) private var focusedLibraryID
     @FocusedValue(\.browseModel) private var focusedBrowse
+    @FocusedBinding(\.viewOptions) private var viewOptions
 
     var body: some View {
-        Group {
-            aux(.tagManager, key: "1")
-            aux(.importMedia, key: "2")
-            aux(.itemsToDelete, key: "3")
-            aux(.playbackIssues)
-            aux(.organise, key: "4")
-            aux(.maintenance, key: "5")
-            aux(.tagAnalysis, key: "6")
-            aux(.history, key: "7")
-            Divider()
-            // ⌘I, the Mac's Get Info key. It was ⌥⌘8, which macOS keeps
-            // for Accessibility Zoom on/off — it never reached the app for
-            // anyone with that shortcut enabled.
-            Button {
-                guard let focusedLibraryID else { return }
-                openWindow(id: "properties", value: focusedLibraryID)
-            } label: {
-                Destination.libraryProperties.label
+        ForEach(LibraryMenu.groups.indices, id: \.self) { group in
+            if group > 0 { Divider() }
+            ForEach(LibraryMenu.groups[group], id: \.destination) { entry in
+                item(entry)
             }
-            .keyboardShortcut("i", modifiers: .command)
+            if group == 1 {
+                // ⌘J, as Finder's Show View Options. The grid's own: a
+                // window showing a player has no tiles to set up.
+                Button("View Options…", systemImage: "slider.horizontal.3") { viewOptions = true }
+                    .keyboardShortcut("j", modifiers: .command)
+                    .disabled(viewOptions == nil)
+            }
         }
-        .disabled(focusedLibraryID == nil)
     }
 
-    private func aux(_ destination: Destination, key: Character? = nil) -> some View {
-        Button {
+    private func item(_ entry: LibraryMenu.Entry) -> some View {
+        Button { open(entry.destination) } label: { entry.destination.label }
+            .keyboardShortcut(shortcut(for: entry))
+            .disabled(entry.destination.needsALibrary && focusedLibraryID == nil)
+    }
+
+    private func shortcut(for entry: LibraryMenu.Entry) -> KeyboardShortcut? {
+        if entry.destination == .libraryProperties { return KeyboardShortcut("i", modifiers: .command) }
+        return entry.key.map { KeyboardShortcut(KeyEquivalent($0), modifiers: [.command, .option]) }
+    }
+
+    private func open(_ destination: Destination) {
+        switch destination {
+        case .backgroundTasks: openWindow(id: "tasks")
+        case .log: openWindow(id: "log")
+        case .libraryProperties:
+            if let focusedLibraryID { openWindow(id: "properties", value: focusedLibraryID) }
+        case .tagAnalysis:
+            // It follows a player: the focused window opens one first,
+            // and that opens the companion.
+            focusedBrowse?.openPlayerForAnalysis()
+        default:
             guard let focusedLibraryID, let kind = destination.auxKind else { return }
-            // Tag Analysis follows a player: the focused window opens
-            // one first, and it opens the companion.
-            if kind == .tagAnalysis {
-                focusedBrowse?.openPlayerForAnalysis()
-                return
-            }
             openWindow(id: "aux", value: Self.request(kind, libraryID: focusedLibraryID, browse: focusedBrowse))
-        } label: {
-            destination.label
         }
-        .keyboardShortcut(key.map { KeyboardShortcut(KeyEquivalent($0), modifiers: [.command, .option]) })
     }
 
     /// The same request the toolbar and the palette make, so the menu
@@ -889,15 +936,10 @@ struct ViewMenuCommands: View {
     }
 }
 
-/// The app's own windows, in the Window menu beside the library windows
-/// the system lists there. App-wide, so never disabled: tasks and the
-/// log exist without a library window in front.
+/// What the Window menu gets beside the windows the system lists there.
+/// Background Tasks and the Log Viewer open from the Library menu.
 struct AppWindowCommands: View {
     var body: some View {
-        TasksWindowButton()
-            .keyboardShortcut("9", modifiers: [.command, .option])
-        LogWindowButton()
-            .keyboardShortcut("0", modifiers: [.command, .option])
         // Writes this app's own windows and menus to a folder: the
         // permission-free way to show someone helping remotely what the
         // app looks like, without handing them the whole screen.
@@ -1079,29 +1121,6 @@ struct SignalSamplesLibraryButton: View {
         }
     }
 }
-
-struct LogWindowButton: View {
-    @Environment(\.openWindow) private var openWindow
-
-    var body: some View {
-        Button(action: { openWindow(id: "log") }) {
-            Destination.log.label
-        }
-        .help("The app's debug log — what happened, and why")
-    }
-}
-
-struct TasksWindowButton: View {
-    @Environment(\.openWindow) private var openWindow
-
-    var body: some View {
-        Button(action: { openWindow(id: "tasks") }) {
-            Destination.backgroundTasks.label
-        }
-        .help("Imports, hashing, thumbnails and operations — across all libraries")
-    }
-}
-
 
 /// Register a library file that already exists — a migrated library, a
 /// restored backup, or a file from another machine. Verified to open and
