@@ -690,6 +690,30 @@ import Testing
         #expect(remote.state == .connected)
     }
 
+    /// A storage test asked for from another Mac measures the host's
+    /// drive, and writes no more to it than the app itself would.
+    @Test(.timeLimit(.minutes(1)))
+    func storageTestsAreTheHosts() async throws {
+        let rig = try await RemoteRig()
+        defer { rig.tearDown() }
+        let test = StorageTest(
+            sourceID: rig.a.sourceID, sourceName: "Here", kind: .copy, bytes: 10, seconds: 1, firstByteSeconds: 0.1)
+        try await rig.library.writer.write { try test.insert($0) }
+        #expect(try await rig.remote.storageTests().map(\.id) == [test.id])
+        try await rig.remote.setStorageTestNote(id: test.id, note: "quiet")
+        #expect(try await rig.local.storageTests().first?.note == "quiet")
+        try await rig.remote.deleteStorageTest(id: test.id)
+        #expect(try await rig.local.storageTests().isEmpty)
+
+        #expect(ServiceRequest.storageTests.onlyReads)
+        #expect(!ServiceRequest.setStorageTestNote(id: UUID(), note: "").onlyReads)
+        #expect(!ServiceRequest.deleteStorageTest(id: UUID()).onlyReads)
+        let huge = StorageTestJob.Payload(sourceID: rig.a.sourceID, kinds: [.copy], bytes: .max)
+        await #expect(throws: RemoteError.self) { try await rig.remote.run(.storageTest(huge), wait: .none) }
+        let asked = StorageTestJob.Payload(sourceID: rig.a.sourceID, kinds: [.stream, .copy])
+        #expect(try await rig.remote.run(.storageTest(asked), wait: .none)?.kind == StorageTestJob.kind)
+    }
+
     /// Folders made and files moved from another Mac are made and moved
     /// on the one with the disk.
     @Test(.timeLimit(.minutes(1)))

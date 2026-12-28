@@ -316,7 +316,7 @@ import Testing
     @Test func whichWindowsWorkOnARemoteLibraryIsWrittenDown() {
         let working = AuxWindowRequest.Kind.allCases.filter(\.worksOnARemoteLibrary)
         #expect(Set(working) == [
-            .player, .categories, .watched, .bookmarkSearch, .itemsToDelete, .playbackIssues, .maintenance, .organise, .operations,
+            .player, .categories, .watched, .bookmarkSearch, .itemsToDelete, .playbackIssues, .maintenance, .storageSpeed, .organise, .operations,
             .tagAnalysis, .importMedia,
         ])
     }

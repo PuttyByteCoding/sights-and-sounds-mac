@@ -851,6 +851,7 @@ enum JobNames {
         case WritebackJob.kind: "Tag write-back"
         case RestoreTagsJob.kind: "Tag restore"
         case ValidationJob.kind: "Validation"
+        case StorageTestJob.kind: "Storage speed test"
         // Kinds the app no longer has, still in a library's history.
         case "duplicates.hashSweep", "duplicates.fingerprintSweep": "Duplicate check (removed)"
         case "fingerprints.capture": "Audio fingerprinting (removed)"
@@ -868,7 +869,7 @@ enum JobNames {
         switch kind.split(separator: ".").first.map(String.init) ?? "" {
         case "import", "contentHash", "thumbnails", "mediaSignal", "tagAnalysis": .ingest
         case "writeback": .writeback
-        case "validation": .validation
+        case "validation", "storage": .validation
         default: .operations
         }
     }

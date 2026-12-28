@@ -231,7 +231,7 @@ import Testing
             (ReorganizeJob.kind, .operations), (RepairJob.kind, .operations),
             (RemoveFromLibraryJob.kind, .operations),
             (WritebackJob.kind, .writeback), (RestoreTagsJob.kind, .writeback),
-            (ValidationJob.kind, .validation),
+            (ValidationJob.kind, .validation), (StorageTestJob.kind, .validation),
         ]
         for (kind, family) in expected {
             #expect(JobNames.family(kind) == family, "\(kind)")

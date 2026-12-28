@@ -835,6 +835,7 @@ enum LibraryMenu {
             Entry(destination: .playbackIssues),
             Entry(destination: .organise, key: "4"),
             Entry(destination: .maintenance, key: "5"),
+            Entry(destination: .storageSpeed),
             Entry(destination: .tagAnalysis, key: "6"),
             Entry(destination: .history, key: "7"),
         ],

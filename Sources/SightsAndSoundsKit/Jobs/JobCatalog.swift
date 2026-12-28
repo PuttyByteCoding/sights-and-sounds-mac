@@ -13,7 +13,7 @@ public enum JobCatalog {
         EncodeJob.self, BlockRemovalJob.self, OcrJob.self, JoinJob.self,
         ReorganizeJob.self, WritebackJob.self, RestoreTagsJob.self, RemoveFromLibraryJob.self,
         ValidationJob.self, MetadataSweepJob.self, MediaSignalJob.self,
-        RepairJob.self,
+        RepairJob.self, StorageTestJob.self,
     ]
 
     /// Whether a job of this kind can still run. A library's history
