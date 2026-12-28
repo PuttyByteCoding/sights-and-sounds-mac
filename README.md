@@ -227,7 +227,9 @@ follow. Full context, locked decisions and the 11-phase plan live in
     the thirteen standard keys; field definitions get a UI at last.
     `displayStyle` replaces the checkbox boolean and `isDefaultFocus` is
     gone — focus is the first visible category.
-  - Spec 05, Import: four steps — Source › Scan › Review & Stage › Import.
+  - Spec 05, Import: three steps — Source › Scan › Review & Stage — and a
+    queue: pressing Import adds those files with their own tags to a list at
+    the foot of the window, and the next folder can be ticked at once.
     Scanning produces a list and writes nothing (probing stays lazy, and
     the skipped-extension histogram says what was not listed); nothing
     enters the library until the list is confirmed; tag staging boxes

@@ -44,8 +44,16 @@ public struct ImportJob: Job {
         }
     }
 
+    /// How many files are probed at once. Opening a file on a server is
+    /// mostly waiting, and one at a time an import was as long as all the
+    /// waits together. Four, so that it does not crowd out playback from
+    /// the same server.
+    static let probesAtOnce = 4
+
     let payload: Payload
     let fileAccess: any FileAccess
+    /// Reads a file's length, size and codecs; tests stand in for it.
+    var probe: @Sendable (URL) async -> ProbeResult = { await MediaProbe.probe(url: $0) }
 
     public init(payload: Data?) throws {
         guard let payload, let decoded = try? JSONDecoder().decode(Payload.self, from: payload)
@@ -196,6 +204,24 @@ public struct ImportJob: Job {
             return summary
         }
 
+        // Probed a few ahead, inserted one at a time in path order: only
+        // the waiting overlaps.
+        var probing: [Int: Task<(size: Int64, probe: ProbeResult), Never>] = [:]
+        defer { probing.values.forEach { $0.cancel() } }
+        var nextToProbe = 0
+        func probeAhead(from index: Int) {
+            nextToProbe = max(nextToProbe, index)
+            while nextToProbe < min(selected.count, index + Self.probesAtOnce) {
+                let candidate = selected[nextToProbe]
+                if !existing.contains(candidate.relative.lowercased()) {
+                    probing[nextToProbe] = Task { [fileAccess, probe] in
+                        ((try? fileAccess.fileSize(at: candidate.url)) ?? 0, await probe(candidate.url))
+                    }
+                }
+                nextToProbe += 1
+            }
+        }
+
         for (index, candidate) in selected.enumerated() {
             do {
                 try await context.checkCancellation()
@@ -207,13 +233,17 @@ public struct ImportJob: Job {
                 try? await queueHashing()
                 throw CancellationError()
             }
-            try await insert(candidate)
+            probeAhead(from: index)
+            try await insert(candidate, measured: probing.removeValue(forKey: index))
             // Awaited here, in order: reported from a task of its own, a
             // count could land after a later one, or after the job was done.
             await context.reportProgress(current: index + 1, total: selected.count)
         }
 
-        func insert(_ candidate: (relative: String, url: URL, kind: MediaKind)) async throws {
+        func insert(
+            _ candidate: (relative: String, url: URL, kind: MediaKind),
+            measured: Task<(size: Int64, probe: ProbeResult), Never>?
+        ) async throws {
             // NOCASE-unique paths: compare case-insensitively like the schema.
             let folded = candidate.relative.lowercased()
             if insertedFolded.contains(folded) {
@@ -230,8 +260,10 @@ public struct ImportJob: Job {
                 return
             }
 
-            let size = (try? fileAccess.fileSize(at: candidate.url)) ?? 0
-            let probe = await MediaProbe.probe(url: candidate.url)
+            // Always there: a file new to the library now was new when the
+            // probes ahead were begun.
+            guard let measured else { return }
+            let (size, probe) = await measured.value
             let item = MediaItem(
                 sourceID: source.id,
                 kind: candidate.kind,
