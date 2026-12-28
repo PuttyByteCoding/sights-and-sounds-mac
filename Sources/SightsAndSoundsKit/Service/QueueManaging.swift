@@ -89,7 +89,7 @@ extension LocalLibraryService {
         let jobs = try await library.read { db in
             try JobRecord.order(sql: "createdAt DESC").limit(limit).fetchAll(db)
         }
-        return JobLane(jobs: jobs, isPaused: await runner?.isPaused)
+        return JobLane(jobs: jobs, isPaused: runner?.isPaused)
     }
 
     public func moveJobToFront(id: UUID) async throws {

@@ -30,7 +30,7 @@ public actor JobRunner {
         self.library = library
         self.jobTypes = Dictionary(
             jobTypes.map { ($0.kind, $0) }, uniquingKeysWith: { _, last in last })
-        self.isPaused = paused
+        self.pause = PauseSwitch(paused)
         Self.settleInterrupted(in: library)
     }
 
@@ -190,10 +190,23 @@ public actor JobRunner {
     /// already running finishes, queued jobs wait, and enqueues still
     /// land. Session-only — resuming needs a runPending() kick to drain
     /// what accumulated.
-    public private(set) var isPaused: Bool
+    ///
+    /// Read without waiting for the runner: it can be holding out for its
+    /// turn to write, and a window asking only this waited with it.
+    public nonisolated var isPaused: Bool { pause.isOn }
+
+    private let pause: PauseSwitch
 
     public func setPaused(_ paused: Bool) {
-        isPaused = paused
+        pause.set(paused)
+    }
+
+    private final class PauseSwitch: @unchecked Sendable {
+        private let lock = NSLock()
+        private var on: Bool
+        init(_ on: Bool) { self.on = on }
+        var isOn: Bool { lock.withLock { on } }
+        func set(_ on: Bool) { lock.withLock { self.on = on } }
     }
 
     /// Drain the queue: run every queued job, oldest first, serially.

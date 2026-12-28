@@ -854,7 +854,7 @@ import Testing
 
         // Pause is the host's queue's, set from here.
         try await remote.setQueuePaused(true)
-        let paused = await rig.runner.isPaused
+        let paused = rig.runner.isPaused
         #expect(paused)
 
         let reads: [ServiceRequest] = [.jobLane(limit: 1), .sweepStatuses]
