@@ -1,28 +1,31 @@
 import SwiftUI
 import SightsAndSoundsKit
 
-/// Reorganising, and the history that makes it safe to do.
+/// Moving files between folders, by hand or by a template, and the
+/// history that makes it safe to do.
 ///
-/// They were two sheets. The history is the reason a template can be run
+/// The history is the reason a template can be run
 /// at all — a bad one is a session to put back rather than a restore from
-/// backup — so they are two tabs of one window rather than two things to
+/// backup — so they are tabs of one window rather than things to
 /// find.
 struct OrganiseView: View {
     @Environment(BrowseModel.self) private var model
     @Environment(AppModel.self) private var app
 
     enum Tab: String, CaseIterable {
-        case plan, history
+        case folders, plan, history
 
         var title: String {
             switch self {
+            case .folders: "Move files"
             case .plan: "Reorganise"
             case .history: "Move history"
             }
         }
     }
 
-    @State private var tab: Tab = .plan
+    @State private var tab: Tab = .folders
+    @State private var folders: OrganiseFolders
     @State private var template = "%Band/%Year"
     /// The plan, made off the main actor.
     @State private var planner = OrganisePlanner()
@@ -46,12 +49,18 @@ struct OrganiseView: View {
     /// The grid's items when the window opened; nil is the whole library.
     let scope: [UUID]?
 
+    init(browse: BrowseModel, scope: [UUID]?) {
+        self.scope = scope
+        _folders = State(initialValue: OrganiseFolders(service: browse.service))
+    }
+
     private var scopeIDs: [UUID] { scope ?? model.visibleItems.map(\.id) }
 
     var body: some View {
         VStack(spacing: 0) {
             header
             switch tab {
+            case .folders: OrganiseFoldersView(folders: folders, movesPending: movesPending)
             case .plan: planTab
             case .history: historyTab
             }
@@ -99,6 +108,8 @@ struct OrganiseView: View {
                 emphasis: .neutral)
             Group {
                 switch (tab, scope) {
+                case (.folders, _):
+                    Text("drag files onto a folder — each move is logged and can be put back")
                 case (.plan, nil):
                     // Unscoped, the count is the listing's; only this
                     // child follows it.
@@ -128,7 +139,7 @@ struct OrganiseView: View {
     private var footer: some View {
         HStack(spacing: 12) {
             Spacer()
-            StatusLine(status)
+            StatusLine(tab == .folders ? folders.status : status)
         }
         .padding(.horizontal, 14)
         .frame(height: 62)

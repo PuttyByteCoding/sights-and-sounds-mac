@@ -1,0 +1,192 @@
+import Foundation
+import GRDB
+
+/// A folder of a source, and how many of the library's items sit
+/// directly in it.
+public struct FolderCount: Codable, Equatable, Sendable {
+    public var path: String
+    public var count: Int
+
+    public init(path: String, count: Int) {
+        self.path = path
+        self.count = count
+    }
+}
+
+/// What moving a set of files into a folder came to.
+public struct FolderMoveOutcome: Codable, Equatable, Sendable {
+    public var moved = 0
+    /// Of those moved, how many took a new name because the folder
+    /// already held one like theirs.
+    public var renamed = 0
+    public var alreadyThere = 0
+    public var failures: [String] = []
+
+    public init(moved: Int = 0, renamed: Int = 0, alreadyThere: Int = 0, failures: [String] = []) {
+        self.moved = moved
+        self.renamed = renamed
+        self.alreadyThere = alreadyThere
+        self.failures = failures
+    }
+}
+
+public enum FolderError: Error, CustomStringConvertible, Equatable {
+    case badName(String)
+    case reserved(String)
+    case exists(String)
+    case outsideSource
+
+    public var description: String {
+        switch self {
+        case .badName(let name): "“\(name)” cannot be a folder name"
+        case .reserved(let name): "\(name) is a folder the app keeps for itself"
+        case .exists(let path): "there is already something called \(path)"
+        case .outsideSource: "that folder is not inside the source"
+        }
+    }
+}
+
+/// Moving files between a source's folders by hand. The moves are the
+/// same ones a template makes: logged, never overwriting, and one entry
+/// in Move history to put back.
+extension LibraryDatabase {
+    /// The staging folders and the archive hold files for a reason the
+    /// app keeps track of; nothing is moved into or out of them by hand.
+    public static func isReservedFolder(_ path: String) -> Bool {
+        let first = String(path.prefix { $0 != "/" })
+        return [StagingFolder.toDelete.rawValue, StagingFolder.playbackIssue.rawValue, MediaPath.archiveFolder]
+            .contains { $0.caseInsensitiveCompare(first) == .orderedSame }
+    }
+
+    /// The source's folders with the library's items counted. With
+    /// `readingDisk`, the empty ones as well, which only the disk knows:
+    /// that walks the whole source.
+    public func folderCounts(
+        sourceID: UUID, readingDisk: Bool, fileAccess: any FileAccess = LiveFileAccess()
+    ) throws -> [FolderCount] {
+        guard let source = try writer.read({ try Source.fetchOne($0, key: sourceID) }) else {
+            throw ServiceError.noSuchSource
+        }
+        // A segment has its show's path, not a file of its own.
+        var counts = try writer.read { db in
+            try Row.fetchAll(
+                db, sql: """
+                    SELECT folderPath, COUNT(*) AS n FROM mediaItem \
+                    WHERE sourceID = ? AND parentMediaItemID IS NULL GROUP BY folderPath
+                    """, arguments: [sourceID])
+                .map { FolderCount(path: $0["folderPath"], count: $0["n"]) }
+        }
+        if readingDisk, source.isOnline(using: fileAccess) {
+            // Library paths ignore case, so a folder is one folder
+            // however each side spells it.
+            var seen = Set(counts.map { $0.path.lowercased() })
+            let root = URL(fileURLWithPath: source.rootPath, isDirectory: true)
+            let rootPath = root.standardizedFileURL.path
+            for folder in try fileAccess.allFolders(under: root) {
+                let full = folder.standardizedFileURL.path
+                guard full.hasPrefix(rootPath + "/") else { continue }
+                let path = MediaPath.normalize(String(full.dropFirst(rootPath.count + 1)))
+                if seen.insert(path.lowercased()).inserted { counts.append(FolderCount(path: path, count: 0)) }
+            }
+        }
+        return counts.filter { !Self.isReservedFolder($0.path) }
+            .sorted { $0.path.localizedStandardCompare($1.path) == .orderedAscending }
+    }
+
+    /// The items whose files sit directly in a folder, by name.
+    public func items(inFolder path: String, sourceID: UUID) throws -> [MediaItem] {
+        try writer.read { db in
+            try MediaItem
+                .filter(sql: "sourceID = ? AND folderPath = ? COLLATE NOCASE AND parentMediaItemID IS NULL",
+                        arguments: [sourceID, path])
+                .fetchAll(db)
+        }
+        .sorted { $0.fileName.localizedStandardCompare($1.fileName) == .orderedAscending }
+    }
+
+    /// Make a folder inside another ("" is the source itself). Returns
+    /// its path.
+    public func createFolder(
+        named name: String, in parent: String, sourceID: UUID,
+        fileAccess: any FileAccess = LiveFileAccess()
+    ) throws -> String {
+        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        // A name that starts with a dot is hidden, and no scan would
+        // ever list what was put in it.
+        guard !name.isEmpty, !name.hasPrefix("."), name.utf8.count <= 255,
+              !name.contains(where: { "/\\:".contains($0) || $0.isNewline })
+        else { throw FolderError.badName(name) }
+        let parent = MediaPath.normalize(parent)
+        let path = parent.isEmpty ? name : "\(parent)/\(name)"
+        guard !Self.isReservedFolder(path) else {
+            throw FolderError.reserved(String(path.prefix { $0 != "/" }))
+        }
+        let folder = try root(ofSource: sourceID, holding: path, fileAccess: fileAccess)
+        guard !fileAccess.isReachable(folder) else { throw FolderError.exists(path) }
+        try fileAccess.createFolder(at: folder)
+        AppLog.shared.info("moves", "created folder \(path)")
+        return path
+    }
+
+    /// Move items' files into a folder of their own source, as one run in
+    /// Move history. One that cannot be moved is said, and the rest are
+    /// still done.
+    public func moveItems(
+        _ itemIDs: [UUID], toFolder requested: String, sourceID: UUID,
+        fileAccess: any FileAccess = LiveFileAccess()
+    ) throws -> FolderMoveOutcome {
+        let folder = MediaPath.normalize(requested)
+        guard !Self.isReservedFolder(folder) else {
+            throw FolderError.reserved(String(folder.prefix { $0 != "/" }))
+        }
+        _ = try root(ofSource: sourceID, holding: folder, fileAccess: fileAccess)
+        var outcome = FolderMoveOutcome()
+        let sessionID = UUID()
+        for itemID in itemIDs {
+            guard let item = try writer.read({ try MediaItem.fetchOne($0, key: itemID) }) else {
+                outcome.failures.append("\(MoveError.itemNotFound)")
+                continue
+            }
+            if let refusal = Self.refusal(of: item, sourceID: sourceID) {
+                outcome.failures.append("\(item.fileName): \(refusal)")
+                continue
+            }
+            guard item.folderPath.caseInsensitiveCompare(folder) != .orderedSame else {
+                outcome.alreadyThere += 1
+                continue
+            }
+            let wanted = folder.isEmpty ? item.fileName : "\(folder)/\(item.fileName)"
+            do {
+                let log = try moveFile(
+                    itemID: itemID, to: wanted, sessionID: sessionID, fileAccess: fileAccess)
+                outcome.moved += 1
+                if log.toPath != wanted { outcome.renamed += 1 }
+            } catch {
+                outcome.failures.append("\(item.fileName): \(error)")
+            }
+        }
+        return outcome
+    }
+
+    private static func refusal(of item: MediaItem, sourceID: UUID) -> String? {
+        if item.sourceID != sourceID { return "it is in another source" }
+        if item.parentMediaItemID != nil { return "it is a segment, and moves with its show" }
+        if isReservedFolder(item.folderPath) { return "it is waiting in \(item.folderPath)" }
+        return nil
+    }
+
+    /// Where a path of an online source is, once it is known to be
+    /// inside it with every link on the way followed.
+    private func root(
+        ofSource sourceID: UUID, holding path: String, fileAccess: any FileAccess
+    ) throws -> URL {
+        guard let source = try writer.read({ try Source.fetchOne($0, key: sourceID) }),
+              source.enabled, source.isOnline(using: fileAccess)
+        else { throw MoveError.sourceUnavailable }
+        let root = URL(fileURLWithPath: source.rootPath, isDirectory: true)
+        guard !path.isEmpty else { return root }
+        let place = root.appendingPathComponent(path, isDirectory: true)
+        guard MediaPath.isReallyInside(root, file: place) else { throw FolderError.outsideSource }
+        return place
+    }
+}

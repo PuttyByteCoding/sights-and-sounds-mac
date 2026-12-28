@@ -30,8 +30,22 @@ public enum MediaPath {
     /// is judged by where it would be.
     public static func isReallyInside(_ root: URL, file: URL) -> Bool {
         let rootPath = root.resolvingSymlinksInPath().standardizedFileURL.path
-        let filePath = file.resolvingSymlinksInPath().standardizedFileURL.path
+        let filePath = resolvingLinks(file).standardizedFileURL.path
         return filePath.hasPrefix(rootPath.hasSuffix("/") ? rootPath : rootPath + "/")
+    }
+
+    /// Every link on the way to a file followed, whether or not the file
+    /// is there. The system follows none of them when the last part of
+    /// the path does not exist, so the part that does is resolved and the
+    /// rest put back on.
+    private static func resolvingLinks(_ file: URL) -> URL {
+        var there = file.standardizedFileURL
+        var missing: [String] = []
+        while there.path != "/", !FileManager.default.fileExists(atPath: there.path) {
+            missing.append(there.lastPathComponent)
+            there.deleteLastPathComponent()
+        }
+        return missing.reversed().reduce(there.resolvingSymlinksInPath()) { $0.appendingPathComponent($1) }
     }
 
     /// The directory portion of a normalized relative path ("" for a file at

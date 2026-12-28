@@ -1,0 +1,104 @@
+import Foundation
+import SightsAndSoundsKit
+import Testing
+
+@testable import SightsAndSoundsApp
+
+/// Organise ▸ Move files, without its window.
+@Suite @MainActor struct OrganiseFoldersTests {
+    @MainActor struct Fixture {
+        let root: URL
+        let source: Source
+        let stub: StubLibraryService
+        let folders: OrganiseFolders
+
+        init(_ paths: [String]) async throws {
+            root = FileManager.default.temporaryDirectory
+                .appendingPathComponent("organise-folders-\(UUID().uuidString)", isDirectory: true)
+            let library = try LibraryDatabase.openInMemory()
+            try library.ensureInfo(name: "Folders")
+            let made = Source(name: "Here", rootPath: root.path)
+            source = made
+            let items = paths.map { MediaItem(sourceID: made.id, kind: .video, relativePath: $0) }
+            for path in paths {
+                let file = root.appendingPathComponent(path)
+                try FileManager.default.createDirectory(
+                    at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try Data("x".utf8).write(to: file)
+            }
+            try FileManager.default.createDirectory(
+                at: root.appendingPathComponent("Empty"), withIntermediateDirectories: true)
+            try await library.writer.write { db in
+                try made.insert(db)
+                for item in items { try item.insert(db) }
+            }
+            stub = StubLibraryService(LocalLibraryService(library: library))
+            folders = OrganiseFolders(service: stub)
+        }
+
+        func tearDown() { try? FileManager.default.removeItem(at: root) }
+        func names() -> [String] { folders.rows(sourceName: "Here").map { "\($0.depth) \($0.name) \($0.count)" } }
+    }
+
+    @Test func theTreeShowsEmptyFoldersAndFoldsAway() async throws {
+        let f = try await Fixture(["a.mp4", "Live/1999/b.mp4", "Live/c.mp4"])
+        defer { f.tearDown() }
+        await f.folders.open(source: f.source.id)
+        #expect(f.names() == ["0 Here 1", "1 Empty 0", "1 Live 1", "2 1999 1"])
+        f.folders.collapsed = ["Live"]
+        #expect(f.names() == ["0 Here 1", "1 Empty 0", "1 Live 1"])
+        #expect(f.folders.items.map(\.fileName) == ["a.mp4"])
+        // Opening a folder does not walk the disk again, nor lose the
+        // empty folders the first walk found.
+        await f.folders.open(folder: "Live")
+        #expect(f.folders.items.map(\.fileName) == ["c.mp4"])
+        #expect(f.names().contains("1 Empty 0"))
+    }
+
+    @Test func draggingASelectedFileTakesTheSelection() async throws {
+        let f = try await Fixture(["a.mp4", "b.mp4", "c.mp4"])
+        defer { f.tearDown() }
+        await f.folders.open(source: f.source.id)
+        let items = f.folders.items
+        f.folders.selection = [items[2].id, items[0].id]
+        #expect(f.folders.dragged(from: items[0]) == [items[0].id, items[2].id])
+        #expect(f.folders.dragged(from: items[1]) == [items[1].id])
+    }
+
+    @Test func aDropMovesTheFilesAndTheListFollows() async throws {
+        let f = try await Fixture(["a.mp4", "b.mp4"])
+        defer { f.tearDown() }
+        await f.folders.open(source: f.source.id)
+        #expect(await f.folders.createFolder(named: "New", in: "Empty"))
+        #expect(f.names().contains("2 New 0"))
+        let moved = f.folders.items[0]
+        f.folders.selection = [moved.id]
+        await f.folders.move([moved.id], to: "Empty/New")
+        #expect(FileManager.default.fileExists(atPath: f.root.appendingPathComponent("Empty/New/a.mp4").path))
+        #expect(f.folders.items.map(\.fileName) == ["b.mp4"])
+        #expect(f.folders.selection.isEmpty, "a file that left is not still selected")
+        #expect(f.names() == ["0 Here 1", "1 Empty 0", "2 New 1"])
+        #expect(f.folders.status == .notice("1 moved to Empty/New"))
+    }
+
+    @Test func whatCouldNotBeDoneIsSaid() async throws {
+        let f = try await Fixture(["a.mp4"])
+        defer { f.tearDown() }
+        await f.folders.open(source: f.source.id)
+        #expect(await f.folders.createFolder(named: "Empty", in: "") == false)
+        #expect(f.folders.status == .error("Could not make the folder: there is already something called Empty"))
+        let outcome = FolderMoveOutcome(moved: 2, renamed: 1, alreadyThere: 1, failures: ["a", "b", "c", "d"])
+        #expect(OrganiseFolders.status(of: outcome, place: "Live") == .error(
+            "2 moved to Live · 1 renamed, as the name was taken · 1 already there · a · b · c · and 1 more not moved"))
+    }
+
+    /// A row dragged from another window is not files.
+    @Test func onlyAFilesDragIsRead() throws {
+        let drag = OrganiseFilesDrag(organiseItemIDs: [UUID(), UUID()])
+        let data = try JSONEncoder().encode(drag)
+        #expect(try JSONDecoder().decode(OrganiseFilesDrag.self, from: data) == drag)
+        #expect(throws: (any Error).self) {
+            try JSONDecoder().decode(OrganiseFilesDrag.self, from: Data(UUID().uuidString.utf8))
+        }
+    }
+}

@@ -1,0 +1,152 @@
+import Foundation
+import Observation
+import SightsAndSoundsKit
+
+/// One source's folders and the files of the one that is open, for
+/// moving files by hand.
+@Observable @MainActor
+final class OrganiseFolders {
+    struct Row: Identifiable, Equatable {
+        let path: String
+        let name: String
+        let depth: Int
+        let count: Int
+        let hasChildren: Bool
+        var id: String { path }
+    }
+
+    private(set) var sourceID: UUID?
+    /// The folder whose files are listed; "" is the source itself.
+    private(set) var openFolder = ""
+    private(set) var items: [MediaItem] = []
+    private(set) var isReading = false
+    private(set) var isMoving = false
+    var selection: Set<UUID> = []
+    var collapsed: Set<String> = []
+    var status: StatusLineState?
+
+    private var counts: [FolderCount] = []
+    /// What the last walk of the disk found, empty folders included.
+    /// Kept, so that following the library's changes need not walk again.
+    private var onDisk: Set<String> = []
+    private var generation = 0
+    private let service: any LibraryService
+
+    init(service: any LibraryService) {
+        self.service = service
+    }
+
+    func open(source: UUID) async {
+        guard source != sourceID else { return }
+        sourceID = source
+        openFolder = ""
+        selection = []
+        collapsed = []
+        items = []
+        counts = []
+        onDisk = []
+        await reload(readingDisk: true)
+    }
+
+    func open(folder: String) async {
+        openFolder = folder
+        selection = []
+        await reload(readingDisk: false)
+    }
+
+    /// The folders and the open one's files, as they are now.
+    func reload(readingDisk: Bool) async {
+        guard let sourceID else { return }
+        generation += 1
+        let mine = generation
+        isReading = true
+        defer { if mine == generation { isReading = false } }
+        do {
+            let folder = openFolder
+            // The library's own answer first: the disk's can be slow.
+            async let listed = service.itemsInFolder(folder, sourceID: sourceID)
+            let quick = try await service.folderCounts(sourceID: sourceID, readingDisk: false)
+            let files = try await listed
+            guard mine == generation else { return }
+            counts = quick
+            items = files
+            selection.formIntersection(Set(files.map(\.id)))
+            guard readingDisk else { return }
+            let full = try await service.folderCounts(sourceID: sourceID, readingDisk: true)
+            guard mine == generation else { return }
+            counts = full
+            onDisk = Set(full.map(\.path))
+        } catch {
+            guard mine == generation else { return }
+            status = .error("Could not read the folders: \(error)")
+        }
+    }
+
+    /// The tree as rows, the source's own first.
+    func rows(sourceName: String) -> [Row] {
+        let known = Set(counts.map { $0.path.lowercased() })
+        let empty = onDisk.filter { !known.contains($0.lowercased()) }
+        let all = counts.map { ($0.path, $0.count) } + empty.map { ($0, 0) }
+        let atRoot = counts.first { $0.path.isEmpty }?.count ?? 0
+        var rows = [Row(path: "", name: sourceName, depth: 0, count: atRoot, hasChildren: false)]
+        func add(_ nodes: [FolderNode], depth: Int) {
+            for node in nodes {
+                rows.append(Row(
+                    path: node.path, name: node.name, depth: depth, count: node.directCount,
+                    hasChildren: !node.children.isEmpty))
+                if !collapsed.contains(node.path) { add(node.children, depth: depth + 1) }
+            }
+        }
+        add(FolderTreeBuilder.build(from: all.map { (path: $0.0, count: $0.1) }), depth: 1)
+        return rows
+    }
+
+    /// What dragging a file takes along: every selected file when it is
+    /// one of them, and itself alone when it is not.
+    func dragged(from item: MediaItem) -> [UUID] {
+        guard selection.contains(item.id) else { return [item.id] }
+        return items.map(\.id).filter(selection.contains)
+    }
+
+    func move(_ ids: [UUID], to folder: String) async {
+        guard let sourceID, !ids.isEmpty, !isMoving else { return }
+        isMoving = true
+        defer { isMoving = false }
+        let place = folder.isEmpty ? "the source's own folder" : folder
+        status = .notice("Moving \(ids.count) file\(ids.count == 1 ? "" : "s") to \(place)…")
+        do {
+            let outcome = try await service.moveItems(ids, toFolder: folder, sourceID: sourceID)
+            status = Self.status(of: outcome, place: place)
+        } catch {
+            status = .error("Could not move to \(place): \(error)")
+        }
+        await reload(readingDisk: false)
+    }
+
+    /// True when it was made, so the sheet asking for a name can close.
+    @discardableResult
+    func createFolder(named name: String, in parent: String) async -> Bool {
+        guard let sourceID else { return false }
+        do {
+            let path = try await service.createFolder(named: name, in: parent, sourceID: sourceID)
+            onDisk.insert(path)
+            collapsed.remove(parent)
+            status = .notice("Made \(path)")
+            return true
+        } catch {
+            status = .error("Could not make the folder: \(error)")
+            return false
+        }
+    }
+
+    static func status(of outcome: FolderMoveOutcome, place: String) -> StatusLineState {
+        var parts = ["\(outcome.moved) moved to \(place)"]
+        if outcome.renamed > 0 { parts.append("\(outcome.renamed) renamed, as the name was taken") }
+        if outcome.alreadyThere > 0 { parts.append("\(outcome.alreadyThere) already there") }
+        guard !outcome.failures.isEmpty else { return .notice(parts.joined(separator: " · ")) }
+        // The first few: a hundred lines would not be read.
+        parts += outcome.failures.prefix(3)
+        if outcome.failures.count > 3 { parts.append("and \(outcome.failures.count - 3) more not moved") }
+        return .error(parts.joined(separator: " · "))
+    }
+}
