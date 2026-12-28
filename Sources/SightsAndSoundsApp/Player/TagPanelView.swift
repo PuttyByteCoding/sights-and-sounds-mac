@@ -94,7 +94,7 @@ struct TagPanelView: View {
                     // bare strip that read as "nothing happened" — say
                     // why instead.
                     if model.panelVocabulary.isEmpty {
-                        Text("No tag categories in this library yet — create them from the browse toolbar's Categories button.")
+                        Text("No tag categories in this library yet — create them in Library > Tag Manager.")
                             .font(Theme.ui(12))
                             .foregroundStyle(Theme.Text.tertiary)
                             .fixedSize(horizontal: false, vertical: true)

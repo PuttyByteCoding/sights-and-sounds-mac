@@ -169,7 +169,7 @@ struct LibraryPropertiesView: View {
                         .buttonStyle(SecondaryButtonStyle(compact: true))
                 }
                 row("Operations logged", value: "\(snapshot.jobsLogged)", mono: true) {
-                    Button("Open log") { openWindow(id: "log") }
+                    Button("Open Log Viewer") { openWindow(id: "log") }
                         .buttonStyle(SecondaryButtonStyle(compact: true))
                 }
             }

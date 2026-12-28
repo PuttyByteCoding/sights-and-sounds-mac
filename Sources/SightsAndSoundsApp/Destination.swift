@@ -44,6 +44,9 @@ enum Destination: CaseIterable {
         }
     }
 
+    /// Whether it opens over a library. The other two are the app's own.
+    var needsALibrary: Bool { self != .backgroundTasks && self != .log }
+
     var title: String {
         switch self {
         case .tagManager: "Tag Manager"
@@ -56,7 +59,7 @@ enum Destination: CaseIterable {
         case .history: "History"
         case .libraryProperties: "Library Properties"
         case .backgroundTasks: "Background Tasks"
-        case .log: "Log"
+        case .log: "Log Viewer"
         }
     }
 
