@@ -180,7 +180,7 @@ import SightsAndSoundsKit
             #expect(welcome.libraries == [RemoteLibraryInfo(id: rig.libraryID, name: "Rig")])
             let remote = RemoteLibraryService(endpoint: saved.endpoint, libraryID: rig.libraryID)
             defer { remote.close() }
-            #expect(try await remote.pendingDuplicateCount() == 0)
+            #expect(try await remote.savedFilters().isEmpty)
             #expect(rig.host.devices.first?.lastConnectedAt != nil)
         }
     }
@@ -408,14 +408,14 @@ import SightsAndSoundsKit
             await eventually("both are welcome") { await isWelcome(second) }
             let remote = RemoteLibraryService(endpoint: first.endpoint, libraryID: rig.libraryID)
             defer { remote.close() }
-            #expect(try await remote.pendingDuplicateCount() == 0)
+            #expect(try await remote.savedFilters().isEmpty)
 
             try await rig.host.revoke(first.id)
 
             #expect(rig.host.devices.map(\.name) == ["Second"])
             // Not on the connection it had, and not on a new one: its
             // key is no longer a key.
-            await #expect(throws: RemoteError.self) { _ = try await remote.pendingDuplicateCount() }
+            await #expect(throws: RemoteError.self) { _ = try await remote.savedFilters() }
             let connection = FrameConnection(host: "127.0.0.1", port: first.port, key: first.endpoint.key)
             await #expect(throws: ChannelError.self) { try await connection.open(timeout: .seconds(3)) }
             #expect(await isWelcome(first) == false)

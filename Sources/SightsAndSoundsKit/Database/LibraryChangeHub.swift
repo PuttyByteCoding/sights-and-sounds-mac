@@ -13,7 +13,6 @@ public enum LibraryChangeDomain: String, Sendable, Hashable, CaseIterable {
     case vocabulary
     case sources
     case savedFilters
-    case duplicates
     /// Per-item extras: blocks, tag snapshots, recognised text.
     case itemDetails
 
@@ -24,7 +23,6 @@ public enum LibraryChangeDomain: String, Sendable, Hashable, CaseIterable {
         case .vocabulary: ["tagCategory", "tag", "tagAlias", "fieldDefinition", "tagKeyBinding"]
         case .sources: ["source"]
         case .savedFilters: ["savedFilter"]
-        case .duplicates: ["duplicateCandidate"]
         case .itemDetails: ["videoBlock", "embeddedTagSnapshot", "ocrTextLine"]
         }
     }

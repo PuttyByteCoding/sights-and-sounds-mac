@@ -36,13 +36,23 @@ public struct LibraryInfo: Codable, Equatable, Sendable, FetchableRecord, Persis
     /// its parts name categories.
     public var searchRecipe: String?
 
+    /// `usesMD5` as stored. Optional because a backup is read as it is,
+    /// never migrated: one from before the setting has no such column,
+    /// and must still open.
+    private var md5ForDuplicates: Bool?
+
+    /// Whether this library hashes its files with MD5 to find identical
+    /// ones. Off unless turned on: a hash reads every byte of a file.
+    public var usesMD5: Bool { md5ForDuplicates ?? false }
+
     public init(
         libraryID: UUID = UUID(), name: String, createdAt: Date = Date(),
         videoExtensionsOverride: [String]? = nil,
         audioExtensionsOverride: [String]? = nil,
         importBoxes: String? = nil,
         separatorCharacters: String = "-._",
-        searchRecipe: String? = nil
+        searchRecipe: String? = nil,
+        usesMD5: Bool = false
     ) {
         self.id = 1
         self.libraryID = libraryID
@@ -53,6 +63,7 @@ public struct LibraryInfo: Codable, Equatable, Sendable, FetchableRecord, Persis
         self.importBoxes = importBoxes
         self.separatorCharacters = separatorCharacters
         self.searchRecipe = searchRecipe
+        self.md5ForDuplicates = usesMD5
     }
 
     /// The effective import sets for this library.

@@ -24,6 +24,7 @@ import Testing
 
             let lib = try LibraryDatabase.openInMemory()
             try lib.ensureInfo(name: "Workers")
+            try lib.useMD5()
             let src = Source(name: "Root", rootPath: root.path)
             try await lib.writer.write { try src.insert($0) }
             library = lib

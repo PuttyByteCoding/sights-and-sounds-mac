@@ -1098,6 +1098,27 @@ public final class LibraryDatabase: Sendable {
             }
         }
 
+        // Duplicate detection is gone: its pairs, the audio fingerprints
+        // and their failures, and the jobs still waiting to make more —
+        // left queued, one would fail as a kind nobody knows. Jobs that
+        // finished stay in the history. The kinds are written out
+        // because their types no longer exist.
+        // Content hashes stay; whether more are made is each library's
+        // own choice from here on, and starts as no.
+        migrator.registerMigration("duplicateDetectionRemoved") { db in
+            try db.drop(table: "duplicateCandidate")
+            try db.drop(table: "audioFingerprint")
+            try db.drop(table: "fingerprintFailure")
+            try db.execute(sql: """
+                DELETE FROM job WHERE kind IN \
+                ('duplicates.hashSweep', 'duplicates.fingerprintSweep', 'fingerprints.capture') \
+                AND state IN ('queued', 'running')
+                """)
+            try db.alter(table: "libraryInfo") { t in
+                t.add(column: "md5ForDuplicates", .boolean).notNull().defaults(to: false)
+            }
+        }
+
         return migrator
     }
 
@@ -1111,6 +1132,9 @@ public final class LibraryDatabase: Sendable {
             try info.update(db)
         }
     }
+
+    /// Whether this library hashes its files; see `LibraryInfo.usesMD5`.
+    func usesMD5() throws -> Bool { try info()?.usesMD5 ?? false }
 
     /// Identifiers of migrations already applied to this database.
     public func appliedMigrations() throws -> Set<String> {

@@ -1,26 +1,10 @@
 import Foundation
 import GRDB
 
-/// The Review window: duplicate pairs waiting for a decision, the delete
-/// list, and items that will not play, with the repairs queued for them.
+/// The Review window: the delete list, and items that will not play, with the repairs queued for them.
 public protocol ReviewManaging: Sendable {
     /// Everything the window lists, as one answer.
     func reviewLists() async throws -> ReviewLists
-
-    // MARK: Duplicates
-
-    /// The loser's tags the keeper does not already have: what a
-    /// decision can carry over.
-    func mergeableTags(keeperID: UUID, loserID: UUID) async throws -> [Tag]
-
-    /// Keep one of a pair: its chosen tags are carried over and the
-    /// other is marked for deletion.
-    func decideDuplicate(
-        keeperID: UUID, loserID: UUID, candidateID: UUID?, mergeTagIDs: Set<UUID>
-    ) async throws -> DecideOutcome
-
-    func rejectDuplicate(candidateID: UUID) async throws
-    func keepBothDuplicates(candidateID: UUID) async throws
 
     // MARK: The delete list
 
@@ -50,9 +34,6 @@ public protocol ReviewManaging: Sendable {
 }
 
 public struct ReviewLists: Codable, Equatable, Sendable {
-    public var candidates: [DuplicateCandidate]
-    /// The items the candidates name, by id.
-    public var candidateItems: [UUID: MediaItem]
     /// Marked for deletion, by path.
     public var deleteList: [MediaItem]
     /// Flagged as not playing, by path.
@@ -61,11 +42,8 @@ public struct ReviewLists: Codable, Equatable, Sendable {
     public var reclaimableBytes: Int64
 
     public init(
-        candidates: [DuplicateCandidate], candidateItems: [UUID: MediaItem], deleteList: [MediaItem],
-        issues: [MediaItem], reclaimableBytes: Int64
+        deleteList: [MediaItem], issues: [MediaItem], reclaimableBytes: Int64
     ) {
-        self.candidates = candidates
-        self.candidateItems = candidateItems
         self.deleteList = deleteList
         self.issues = issues
         self.reclaimableBytes = reclaimableBytes
@@ -86,40 +64,17 @@ public struct RepairQueue: Codable, Equatable, Sendable {
 
 extension LocalLibraryService {
     public func reviewLists() async throws -> ReviewLists {
-        let candidates = try library.pendingCandidates()
-        let ids = Array(Set(candidates.flatMap { [$0.itemAID, $0.itemBID] }))
-        let (items, marked, flagged) = try await library.read { db in
+        let (marked, flagged) = try await library.read { db in
             (
-                Dictionary(uniqueKeysWithValues: try MediaItem.fetchAll(db, keys: ids).map { ($0.id, $0) }),
                 try MediaItem.filter(sql: "markedForDeletion = 1").order(sql: "relativePath").fetchAll(db),
                 try MediaItem.filter(sql: "playbackIssue = 1").order(sql: "relativePath").fetchAll(db)
             )
         }
         return ReviewLists(
-            candidates: candidates, candidateItems: items, deleteList: marked, issues: flagged,
+            deleteList: marked, issues: flagged,
             // A stat of every staged file: a figure that could not be
             // had is nothing to free, not a failure of the whole list.
             reclaimableBytes: (try? library.reclaimableBytes()) ?? 0)
-    }
-
-    public func mergeableTags(keeperID: UUID, loserID: UUID) async throws -> [Tag] {
-        try library.mergeableTags(keeper: keeperID, loser: loserID)
-    }
-
-    public func decideDuplicate(
-        keeperID: UUID, loserID: UUID, candidateID: UUID?, mergeTagIDs: Set<UUID>
-    ) async throws -> DecideOutcome {
-        try library.decide(
-            keeper: keeperID, loser: loserID, candidateID: candidateID, mergeTagIDs: mergeTagIDs,
-            fileAccess: fileAccess)
-    }
-
-    public func rejectDuplicate(candidateID: UUID) async throws {
-        try library.rejectCandidate(candidateID)
-    }
-
-    public func keepBothDuplicates(candidateID: UUID) async throws {
-        try library.keepBothCandidate(candidateID)
     }
 
     public func unsavedSegmentsOfMarked(itemIDs: [UUID]?) async throws -> [LibraryDatabase.UnsavedSegments] {

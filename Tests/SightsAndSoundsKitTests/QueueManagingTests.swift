@@ -17,6 +17,7 @@ import Testing
         init(paused: Bool = true) async throws {
             let library = try LibraryDatabase.openInMemory()
             try library.ensureInfo(name: "Queue")
+            try library.useMD5()
             let source = Source(name: "Here", rootPath: TestRoots.unreachable("queue"))
             let item = MediaItem(sourceID: source.id, kind: .video, relativePath: "a.mp4", needsReview: false)
             try await library.writer.write { db in
@@ -89,18 +90,15 @@ import Testing
             try await f.service.startSweep(kind, after: .nothing)
         }
         #expect(try f.kinds(.queued) == SweepKind.allCases.flatMap(\.jobKinds).sorted())
-        #expect(SweepKind.allCases.filter { !$0.canRetry } == [.duplicates])
-        #expect(SweepKind.allCases.filter { !$0.canRecalculate } == [.duplicates])
     }
 
     @Test func theStatusesAreTheLibrarysOwnCounts() async throws {
         let f = try await Fixture()
         let statuses = try await f.service.sweepStatuses()
         #expect(statuses[.contentHash] == (try f.library.contentHashStatus()))
-        #expect(statuses[.fingerprint] == (try f.library.fingerprintStatus()))
         #expect(statuses[.metadata] == (try f.library.metadataSweepStatus()))
         #expect(statuses[.signal] == (try f.library.signalStatus()))
-        #expect(statuses[.thumbnails] != nil && statuses[.duplicates] == nil)
+        #expect(statuses[.thumbnails] != nil)
         #expect(statuses[.contentHash]?.missing == 1)
 
         let sent = try JSONDecoder().decode([SweepKind: SweepStatus].self, from: JSONEncoder().encode(statuses))
@@ -119,10 +117,5 @@ import Testing
         #expect(try await f.service.sweepStatuses()[.contentHash]?.missing == 0, "a retry forgot the data")
         try await f.service.startSweep(.contentHash, after: .forgetEverything)
         #expect(try await f.service.sweepStatuses()[.contentHash]?.missing == 1)
-        // Nothing to forget for the duplicate check, whatever is asked.
-        try await f.service.startSweep(.duplicates, after: .forgetEverything)
-        #expect(try f.kinds(.queued).contains(HashDuplicateSweepJob.kind))
-        // Started by hand is the only way the fingerprint match runs.
-        #expect(try f.kinds(.queued).contains(FingerprintMatchSweepJob.kind))
     }
 }

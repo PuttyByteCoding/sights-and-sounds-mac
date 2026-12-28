@@ -69,10 +69,6 @@ extension LocalLibraryService {
                     .map(\.category.name)
             }
         }
-        if request.includesDuplicateData {
-            answer.duplicateIDs = Set(
-                try library.pendingCandidates().flatMap { [$0.itemAID, $0.itemBID] })
-        }
         return answer
     }
 }

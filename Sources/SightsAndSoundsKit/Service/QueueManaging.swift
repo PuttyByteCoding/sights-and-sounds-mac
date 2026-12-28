@@ -32,7 +32,8 @@ public protocol QueueManaging: Sendable {
     func sweepStatuses() async throws -> [SweepKind: SweepStatus]
 
     /// Queue a sweep, unless one of its kind is already pending, and
-    /// start the queue; first forgetting what `preparation` says to. It
+    /// start the queue; first forgetting what `preparation` says to. The
+    /// hash sweep does nothing in a library that does not use MD5. It
     /// returns once the sweep is queued, not when it is done:
     /// `jobQueue(kind:startingQueue:)` says when none of
     /// `SweepKind.jobKinds` is pending.
@@ -53,7 +54,9 @@ public struct JobLane: Codable, Equatable, Sendable {
 
 /// The data the library derives from its files, one sweep for each.
 public enum SweepKind: String, Codable, CaseIterable, Sendable, Identifiable {
-    case contentHash, fingerprint, metadata, signal, thumbnails, duplicates
+    /// Only in a library that uses MD5 (`LibraryInfo.usesMD5`).
+    case contentHash
+    case metadata, signal, thumbnails
 
     public var id: String { rawValue }
 
@@ -61,17 +64,11 @@ public enum SweepKind: String, Codable, CaseIterable, Sendable, Identifiable {
     public var jobKinds: [String] {
         switch self {
         case .contentHash: [ContentHashJob.kind]
-        case .fingerprint: [FingerprintCaptureJob.kind]
         case .metadata: [MetadataSweepJob.kind]
         case .signal: [MediaSignalJob.kind]
         case .thumbnails: [ThumbnailBatchJob.kind]
-        case .duplicates: [HashDuplicateSweepJob.kind, FingerprintMatchSweepJob.kind]
         }
     }
-
-    /// Rejected pairs stay rejected, and the check records no failures.
-    public var canRecalculate: Bool { self != .duplicates }
-    public var canRetry: Bool { self != .duplicates }
 }
 
 /// What a sweep forgets before it runs.
@@ -120,8 +117,8 @@ extension LocalLibraryService {
         // Each on its own: a count that cannot be read leaves its row
         // without one, and the others still say theirs.
         var statuses: [SweepKind: SweepStatus] = [:]
-        statuses[.contentHash] = try? library.contentHashStatus()
-        statuses[.fingerprint] = try? library.fingerprintStatus()
+        // Not a sweep this library has, unless it uses MD5.
+        if try library.usesMD5() { statuses[.contentHash] = try? library.contentHashStatus() }
         statuses[.metadata] = try? library.metadataSweepStatus()
         statuses[.signal] = try? library.signalStatus()
         if let libraryID = try library.info()?.libraryID {
@@ -132,16 +129,17 @@ extension LocalLibraryService {
 
     public func startSweep(_ kind: SweepKind, after preparation: SweepPreparation) async throws {
         let runner = try queue()
+        // Before anything is forgotten: with MD5 off nothing would make
+        // the hashes again.
+        if kind == .contentHash, try !library.usesMD5() { return }
         let libraryID = try library.info()?.libraryID
         switch (preparation, kind) {
-        case (.nothing, _), (_, .duplicates): break
+        case (.nothing, _): break
         case (.forgetFailures, .contentHash): try library.retryContentHashFailures()
-        case (.forgetFailures, .fingerprint): try library.retryFingerprintFailures()
         case (.forgetFailures, .metadata): try library.retryMetadataSweepFailures()
         case (.forgetFailures, .signal): try library.retrySignalFailures()
         case (.forgetFailures, .thumbnails): try library.retryThumbnailFailures()
         case (.forgetEverything, .contentHash): try library.resetContentHashes()
-        case (.forgetEverything, .fingerprint): try library.resetFingerprints()
         case (.forgetEverything, .metadata): try library.resetMetadataSweepAll()
         case (.forgetEverything, .signal): try library.resetSignalFindings()
         case (.forgetEverything, .thumbnails):
@@ -149,14 +147,10 @@ extension LocalLibraryService {
         }
         switch kind {
         case .contentHash: _ = try await runner.enqueueUnlessPending(ContentHashJob.self)
-        case .fingerprint: _ = try await runner.enqueueUnlessPending(FingerprintCaptureJob.self)
         case .metadata: _ = try await runner.enqueueUnlessPending(MetadataSweepJob.self)
         case .signal: _ = try await runner.enqueueUnlessPending(MediaSignalJob.self)
         case .thumbnails:
             if let libraryID { _ = try await ThumbnailBatchJob.enqueueUnlessPending(on: runner, libraryID: libraryID) }
-        case .duplicates:
-            _ = try await runner.enqueueUnlessPending(HashDuplicateSweepJob.self)
-            _ = try await runner.enqueueUnlessPending(FingerprintMatchSweepJob.self)
         }
         await runner.startDraining()
     }

@@ -19,7 +19,6 @@ import Testing
         let a: MediaItem
         let b: MediaItem
         let c: MediaItem
-        let pair: DuplicateCandidate
 
         init() throws {
             root = FileManager.default.temporaryDirectory
@@ -36,13 +35,11 @@ import Testing
             a = MediaItem(sourceID: source.id, kind: .video, relativePath: "a.mp4", fileSize: 1_000)
             b = MediaItem(sourceID: source.id, kind: .video, relativePath: "b.mp4", fileSize: 1_000)
             c = MediaItem(sourceID: source.id, kind: .video, relativePath: "c.mp4", fileSize: 1_000)
-            pair = DuplicateCandidate(itemA: a.id, itemB: b.id, source: .contentHash, confidence: 1)
-            try library.writer.write { [source, band, alpha, a, b, c, pair] db in
+            try library.writer.write { [source, band, alpha, a, b, c] db in
                 try source.insert(db)
                 try band.insert(db)
                 try alpha.insert(db)
                 for row in [a, b, c] { try row.insert(db) }
-                try pair.insert(db)
             }
             try library.assignTag(alpha.id, to: [b.id])
         }
@@ -60,8 +57,6 @@ import Testing
         let f = try Fixture()
         defer { f.tearDown() }
         let lists = try await f.service.reviewLists()
-        #expect(lists.candidates.map(\.id) == [f.pair.id])
-        #expect(Set(lists.candidateItems.keys) == [f.a.id, f.b.id])
         #expect(lists.deleteList.isEmpty && lists.issues.isEmpty)
         #expect(lists.reclaimableBytes == 0)
 
@@ -73,42 +68,6 @@ import Testing
         #expect(after.deleteList.map(\.id) == [f.c.id])
         #expect(after.issues.map(\.id) == [f.a.id])
         #expect(after.reclaimableBytes == 1_000)
-        #expect(after.candidates.map(\.id) == [f.pair.id])
-    }
-
-    // MARK: - Duplicates
-
-    @Test func keepingOneCarriesTheChosenTagsAndMarksTheOther() async throws {
-        let f = try Fixture()
-        defer { f.tearDown() }
-        #expect(try await f.service.mergeableTags(keeperID: f.a.id, loserID: f.b.id).map(\.id) == [f.alpha.id])
-        #expect(try await f.service.mergeableTags(keeperID: f.b.id, loserID: f.a.id).isEmpty)
-
-        let outcome = try await f.service.decideDuplicate(
-            keeperID: f.a.id, loserID: f.b.id, candidateID: f.pair.id, mergeTagIDs: [f.alpha.id])
-        #expect(outcome.tagsMerged == 1)
-        #expect(outcome.stagingWarning == nil, "\(outcome.stagingWarning ?? "")")
-        #expect(try f.item(f.b.id)?.markedForDeletion == true)
-        #expect(try f.item(f.a.id)?.markedForDeletion == false)
-        let lists = try await f.service.reviewLists()
-        #expect(lists.candidates.isEmpty)
-        #expect(lists.deleteList.map(\.id) == [f.b.id])
-        // The outcome crosses to another Mac as it is.
-        #expect(try JSONDecoder().decode(DecideOutcome.self, from: JSONEncoder().encode(outcome)) == outcome)
-    }
-
-    @Test func aPairSaidNotToBeDuplicatesOrKeptWholeLeavesTheList() async throws {
-        let f = try Fixture()
-        defer { f.tearDown() }
-        try await f.service.rejectDuplicate(candidateID: f.pair.id)
-        #expect(try await f.service.reviewLists().candidates.isEmpty)
-        #expect(try f.item(f.b.id)?.markedForDeletion == false)
-
-        let other = DuplicateCandidate(itemA: f.a.id, itemB: f.c.id, source: .contentHash, confidence: 1)
-        try await f.library.writer.write { try other.insert($0) }
-        try await f.service.keepBothDuplicates(candidateID: other.id)
-        #expect(try await f.service.reviewLists().candidates.isEmpty)
-        #expect(try f.item(f.c.id)?.markedForDeletion == false)
     }
 
     // MARK: - The delete list

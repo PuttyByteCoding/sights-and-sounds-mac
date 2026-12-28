@@ -195,19 +195,20 @@ import Testing
     }
 
     /// The signal an import ends with: each worker queued once, however
-    /// often it is said, on the Mac that has the files. The fingerprint
-    /// match compares every fingerprint with every other, so it is not
-    /// one of them: it runs when Duplicate Check is started by hand.
+    /// often it is said, on the Mac that has the files. Hashing is one
+    /// of them only in a library that uses MD5.
     @Test func wakingTheWorkersQueuesEachOnce() async throws {
         let f = try await Fixture(paused: true)
         defer { f.tearDown() }
         try await f.service.wakeWorkers()
         try await f.service.wakeWorkers()
         let kinds = try await f.library.writer.read { try JobRecord.fetchAll($0) }.map(\.kind).sorted()
-        #expect(kinds == [
-            ContentHashJob.kind, FingerprintCaptureJob.kind,
-            HashDuplicateSweepJob.kind, ThumbnailBatchJob.kind,
-        ].sorted())
+        #expect(kinds == [ThumbnailBatchJob.kind])
+        try await f.service.setUsesMD5(true)
+        try await f.service.wakeWorkers()
+        try await f.service.wakeWorkers()
+        let withMD5 = try await f.library.writer.read { try JobRecord.fetchAll($0) }.map(\.kind).sorted()
+        #expect(withMD5 == [ContentHashJob.kind, ThumbnailBatchJob.kind].sorted())
         let jobless = LocalLibraryService(library: f.library)
         await #expect(throws: ServiceError.noJobRunner) { try await jobless.wakeWorkers() }
     }

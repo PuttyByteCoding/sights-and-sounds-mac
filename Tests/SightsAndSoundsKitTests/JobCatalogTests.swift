@@ -23,7 +23,7 @@ import Testing
                 if let kind = match.output[1].substring { declared.insert(String(kind)) }
             }
         }
-        #expect(declared.count >= 19)
+        #expect(declared.count >= 17)
 
         let catalogued = JobCatalog.all.map { $0.kind }
         #expect(Set(catalogued) == declared)

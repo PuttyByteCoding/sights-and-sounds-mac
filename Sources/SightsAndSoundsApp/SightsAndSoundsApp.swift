@@ -109,7 +109,7 @@ struct SightsAndSoundsApp: App {
             }
         }
 
-        // Auxiliary workspaces — Categories, Duplicates, Move History,
+        // Auxiliary workspaces — Categories, Review, Move History,
         // Reorganize, Validation — one window per (library, surface).
         // Windows, not sheets: draggable, resizable, usable beside the
         // grid.

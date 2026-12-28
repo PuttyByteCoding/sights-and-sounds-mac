@@ -35,24 +35,6 @@ extension LibraryDatabase {
         }
     }
 
-    public func fingerprintStatus() throws -> SweepStatus {
-        try writer.read { db in
-            SweepStatus(
-                missing: try Int.fetchOne(
-                    db,
-                    sql: """
-                    SELECT COUNT(*) FROM mediaItem \
-                    WHERE mediaItem.parentMediaItemID IS NULL \
-                    AND NOT EXISTS (SELECT 1 FROM audioFingerprint \
-                                    WHERE audioFingerprint.mediaItemID = mediaItem.id) \
-                    AND NOT EXISTS (SELECT 1 FROM fingerprintFailure \
-                                    WHERE fingerprintFailure.mediaItemID = mediaItem.id)
-                    """) ?? 0,
-                failed: try Int.fetchOne(
-                    db, sql: "SELECT COUNT(*) FROM fingerprintFailure") ?? 0)
-        }
-    }
-
     public func metadataSweepStatus() throws -> SweepStatus {
         try writer.read { db in
             SweepStatus(
@@ -81,12 +63,6 @@ extension LibraryDatabase {
         }
     }
 
-    public func retryFingerprintFailures() throws {
-        _ = try writer.write { db in
-            try FingerprintFailure.deleteAll(db)
-        }
-    }
-
     public func retryThumbnailFailures() throws {
         try writer.write { db in
             try db.execute(sql: "DELETE FROM thumbnailState WHERE failureMessage IS NOT NULL")
@@ -106,13 +82,6 @@ extension LibraryDatabase {
         try writer.write { db in
             try db.execute(sql: "UPDATE mediaItem SET contentHash = NULL")
             try ContentHashFailure.deleteAll(db)
-        }
-    }
-
-    public func resetFingerprints() throws {
-        try writer.write { db in
-            try AudioFingerprintRecord.deleteAll(db)
-            try FingerprintFailure.deleteAll(db)
         }
     }
 

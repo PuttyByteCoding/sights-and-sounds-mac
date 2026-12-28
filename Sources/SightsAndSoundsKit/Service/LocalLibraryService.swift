@@ -76,10 +76,6 @@ extension LocalLibraryService {
         return SidebarCounts(trees: trees, counts: try library.browseCounts(kinds: kinds))
     }
 
-    public func pendingDuplicateCount() async throws -> Int {
-        try library.pendingCandidates().count
-    }
-
     public func savedFilters() async throws -> [SavedFilter] {
         try library.savedFilters()
     }

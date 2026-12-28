@@ -322,8 +322,7 @@ private struct ItemCell: View {
             .accessibilityElement(children: .combine)
             .accessibilityLabel(item.fileName)
             .accessibilityValue(TileAccessibility.value(
-                for: item, online: model.isOnline(item),
-                duplicate: model.duplicateFlaggedIDs.contains(item.id)))
+                for: item, online: model.isOnline(item)))
             .accessibilityAddTraits(
                 model.selection.contains(item.id) ? [.isButton, .isSelected] : .isButton)
             .accessibilityAction(.default) { play() }

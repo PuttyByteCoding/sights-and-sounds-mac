@@ -103,13 +103,6 @@ import Testing
         #expect(try await f.service.savedFilterCounts(kinds: .audio) == [saved.id: 0])
     }
 
-    @Test func pendingDuplicatesAreCounted() async throws {
-        let f = try await Fixture()
-        defer { f.tearDown() }
-        #expect(try await f.service.pendingDuplicateCount() == 0)
-        #expect(try await f.service.pendingDuplicateCount() == (try f.library.pendingCandidates().count))
-    }
-
     @Test func tileMenuFactsAreTheHideBlocksAndTheRecentSnapshots() async throws {
         let f = try await Fixture()
         defer { f.tearDown() }

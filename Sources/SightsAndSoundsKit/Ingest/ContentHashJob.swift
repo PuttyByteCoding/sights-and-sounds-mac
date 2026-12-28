@@ -2,6 +2,8 @@ import CryptoKit
 import Foundation
 import GRDB
 
+/// Runs only in a library that uses MD5 (`LibraryInfo.usesMD5`).
+///
 /// Hashes every item that doesn't have a content hash yet — the whole
 /// library, or only the items an import brought in, which each import
 /// queues as a job of its own. Per-item failures are recorded beside the feature
@@ -43,6 +45,11 @@ public struct ContentHashJob: Job {
 
     public func run(_ context: JobContext) async throws {
         let library = context.library
+        // Queued before the library's setting was turned off.
+        guard try library.usesMD5() else {
+            await context.setSummary("MD5 is off for this library")
+            return
+        }
 
         // Work is decided per run: unhashed files (a segment has no bytes
         // of its own — hashing it would hash its parent again), no prior

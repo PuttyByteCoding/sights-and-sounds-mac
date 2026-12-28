@@ -62,7 +62,7 @@ import Testing
         _ = try app.library(for: ref.id)
         let service = try app.service(for: ref.id)
         try await service.setQueuePaused(true)
-        try await service.startSweep(.contentHash, after: .nothing)
+        try await service.startSweep(.signal, after: .nothing)
         try await service.startSweep(.metadata, after: .nothing)
 
         let lane = try #require(await BackgroundTasksView.lanes(of: app).first { $0.id == ref.id })
@@ -82,11 +82,11 @@ import Testing
         try library.ensureInfo(name: "Sweeps")
         let runner = JobRunner(library: library, paused: true)
         let stub = StubLibraryService(LocalLibraryService(library: library, runner: runner))
-        try await stub.startSweep(.duplicates, after: .nothing)
+        try await stub.startSweep(.metadata, after: .nothing)
 
         let done = Flag()
         let wait = Task {
-            try await SweepPanel.waitUntilNonePending(of: .duplicates, on: stub, every: .milliseconds(20))
+            try await SweepPanel.waitUntilNonePending(of: .metadata, on: stub, every: .milliseconds(20))
             done.set()
         }
         try await Task.sleep(for: .milliseconds(300))
@@ -95,8 +95,7 @@ import Testing
         try await stub.setQueuePaused(false)
         try await wait.value
         #expect(done.isSet)
-        // Both of the check's jobs were waited for, not just the first.
-        #expect(stub.calls("jobQueue(kind:startingQueue:)") >= 3)
+        #expect(stub.calls("jobQueue(kind:startingQueue:)") >= 2)
         let left = try await library.writer.read { db in
             try JobRecord.filter(sql: "state IN ('queued', 'running')").fetchCount(db)
         }
@@ -218,16 +217,14 @@ import Testing
     /// A row's dot is coloured by family, and the family is read off the
     /// kind's prefix: every job the app ships lands in the family its
     /// code lives under, and no two families share a hue. Pinned on the
-    /// real kinds because the table once listed `hash`, `thumbnail` and
-    /// `fingerprint`, which matched nothing, and three ingest jobs drew
-    /// as operations without anyone noticing.
+    /// real kinds because the table once listed `hash` and
+    /// `thumbnail`, which matched nothing, and two ingest jobs drew as
+    /// operations without anyone noticing.
     @Test func everyJobKindHasItsFamilyAndEachFamilyItsOwnHue() {
         let expected: [(String, Theme.JobFamily)] = [
             (ImportJob.kind, .ingest), (ContentHashJob.kind, .ingest),
             (ThumbnailBatchJob.kind, .ingest), (MediaSignalJob.kind, .ingest),
             (MetadataSweepJob.kind, .ingest),
-            (HashDuplicateSweepJob.kind, .duplicates), (FingerprintCaptureJob.kind, .duplicates),
-            (FingerprintMatchSweepJob.kind, .duplicates),
             (ClipExportJob.kind, .operations), (RemuxJob.kind, .operations),
             (EncodeJob.kind, .operations), (BlockRemovalJob.kind, .operations),
             (OcrJob.kind, .operations), (JoinJob.kind, .operations),

@@ -6,7 +6,7 @@ import Testing
 
 /// An import waits for nobody. The library's lane runs one job at a time,
 /// oldest first, and an import finishing wakes the workers: a content
-/// hash sweep over every unhashed file, thumbnails, fingerprints. The
+/// hash sweep over every unhashed file, thumbnails. The
 /// next import, pressed from the same window, queued behind all of it,
 /// and the window said "Importing…" until the sweeps were done.
 ///
@@ -117,7 +117,6 @@ import Testing
         #expect(ImportJob.jumpsQueue)
         #expect(!ContentHashJob.jumpsQueue)
         #expect(!ThumbnailBatchJob.jumpsQueue)
-        #expect(!FingerprintCaptureJob.jumpsQueue)
     }
 
     /// Each import hashes what it brought in, as a job of its own, and
@@ -132,6 +131,7 @@ import Testing
         }
         let library = try LibraryDatabase.openInMemory()
         try library.ensureInfo(name: "Hash per import")
+        try library.useMD5()
         let source = Source(name: "Root", rootPath: root.path)
         try await library.writer.write { [source] in try source.insert($0) }
         let runner = JobRunner(library: library, paused: true)
@@ -155,6 +155,7 @@ import Testing
     @Test func anImportOfNothingNewQueuesNoHashJob() async throws {
         let library = try LibraryDatabase.openInMemory()
         try library.ensureInfo(name: "Nothing new")
+        try library.useMD5()
         let root = FileManager.default.temporaryDirectory
             .appendingPathComponent("sas-import-none-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)

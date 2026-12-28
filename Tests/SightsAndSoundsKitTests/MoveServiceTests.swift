@@ -247,21 +247,6 @@ import Testing
         #expect(stagedGhost.relativePath == "gone/b.mp4")  // unmoved, honestly flagged
     }
 
-    @Test func decideStagesTheLoserPhysically() async throws {
-        let f = try await MoveFixture()
-        defer { f.tearDown() }
-        let keeper = try await f.addItem(path: "shows/keep.mp4")
-        let loser = try await f.addItem(path: "shows/lose.mp4")
-        let candidate = DuplicateCandidate(itemA: keeper.id, itemB: loser.id, source: .manual)
-        try await f.library.writer.write { try candidate.insert($0) }
-
-        let outcome = try f.library.decide(
-            keeper: keeper.id, loser: loser.id, candidateID: candidate.id, mergeTagIDs: [])
-        #expect(outcome.stagingWarning == nil)
-        #expect(f.exists("_ToDelete/shows/lose.mp4"))
-        #expect(try await f.reload(loser.id).relativePath == "_ToDelete/shows/lose.mp4")
-    }
-
     @Test func purgeDeletesOnlyFlaggedAndReportsHonestly() async throws {
         let f = try await MoveFixture()
         defer { f.tearDown() }

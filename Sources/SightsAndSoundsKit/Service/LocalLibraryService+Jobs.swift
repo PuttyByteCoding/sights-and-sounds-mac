@@ -60,16 +60,11 @@ extension LocalLibraryService {
     /// so the list here is only which workers there are.
     public func wakeWorkers() async throws {
         guard let runner else { throw ServiceError.noJobRunner }
-        _ = try await runner.enqueueUnlessPending(ContentHashJob.self)
+        // Every byte of every file: only where the library asks for it.
+        if try library.usesMD5() { _ = try await runner.enqueueUnlessPending(ContentHashJob.self) }
         if let libraryID = try library.info()?.libraryID {
             _ = try await ThumbnailBatchJob.enqueueUnlessPending(on: runner, libraryID: libraryID)
         }
-        // Duplicates ride the same signal: hash pairs after hashing,
-        // fingerprints after capture. The fingerprint match is not woken
-        // here: it compares every fingerprint with every other, so it
-        // runs only when Duplicate Check is started by hand.
-        _ = try await runner.enqueueUnlessPending(HashDuplicateSweepJob.self)
-        _ = try await runner.enqueueUnlessPending(FingerprintCaptureJob.self)
         await runner.startDraining()
     }
 

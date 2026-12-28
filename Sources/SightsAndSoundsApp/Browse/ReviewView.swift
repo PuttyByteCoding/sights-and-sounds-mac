@@ -1,28 +1,24 @@
 import SwiftUI
 import SightsAndSoundsKit
 
-/// Three queues that are the same shape: a flagged list, evidence, a
+/// Two queues that are the same shape: a flagged list, evidence, a
 /// decision, and a batch confirm.
 ///
-/// **Duplicates** asks which copy survives; answering it stages the
-/// loser. **Delete list** asks whether you are done — everything marked
-/// `D` during a triage pass is already waiting there, so the two paths
-/// converge on one button. **Playback issues** asks what to do about a
-/// file that would not play, with the evidence captured at the moment it
-/// failed.
+/// **Delete list** asks whether you are done — everything marked `D`
+/// during a triage pass is already waiting there. **Playback issues**
+/// asks what to do about a file that would not play, with the evidence
+/// captured at the moment it failed.
 ///
-/// The compare screen never deletes anything, and nothing leaves disk
-/// except from the delete list.
+/// Nothing leaves disk except from the delete list.
 struct ReviewView: View {
     @Environment(BrowseModel.self) private var model
     @Environment(AppModel.self) private var app
 
     enum Mode: String, CaseIterable {
-        case duplicates, deleteList, issues
+        case deleteList, issues
 
         func title(_ count: Int) -> String {
             switch self {
-            case .duplicates: "Duplicates \(count)"
             case .deleteList: "Delete list \(count)"
             case .issues: "Playback issues \(count)"
             }
@@ -32,17 +28,13 @@ struct ReviewView: View {
         /// does.
         var safety: String {
             switch self {
-            case .duplicates: "Resolving a group only moves the losing copy to the delete list."
             case .deleteList: "Files leave the library only when you delete them here, and go to the Trash."
             case .issues: "Every fix archives the original first."
             }
         }
     }
 
-    @State private var mode: Mode = .duplicates
-    @State private var candidates: [DuplicateCandidate] = []
-    @State private var itemsByID: [UUID: MediaItem] = [:]
-    @State private var selectedCandidateID: UUID?
+    @State private var mode: Mode = .deleteList
     @State private var deleteList: [MediaItem] = []
     @State private var ticks = DeleteListTicks()
     private var deleteTicked: Set<UUID> { ticks.ticked }
@@ -59,24 +51,17 @@ struct ReviewView: View {
             sizes: Dictionary(deleteList.map { ($0.id, $0.fileSize) }, uniquingKeysWith: { first, _ in first }))
     }
     @State private var errorText: String?
-    /// The three queues' empty states are answers only once the first
+    /// The two queues' empty states are answers only once the first
     /// read has landed.
     @State private var firstRead = FirstRead()
     @State private var resolvedThisPass: [Mode: Int] = [:]
     @State private var confirmDelete = false
     @State private var isPurging = false
-    /// What the last resolved pair came to. Held here, not in the compare
-    /// pane: resolving selects the next pair, and the pane holding the
-    /// message is replaced before anyone can read it.
-    @State private var lastOutcome: String?
     /// Reloads race (two quick restores); only the newest may land, or an
     /// older list re-ticks what was just restored.
     @State private var reloadGeneration = 0
     /// Items with a repair this window queued that has not finished.
     @State private var repairs = RepairWatch()
-    /// A pair decision that failed, reported here: the compare pane that
-    /// made it may already have been replaced by the next pair.
-    @State private var decisionError: String?
     /// The runner is paused while the selected issue's repair waits.
     @State private var repairQueuePaused = false
     /// Ticked videos whose segments are not saved yet — asked about in
@@ -96,15 +81,13 @@ struct ReviewView: View {
         .frame(minWidth: 980, minHeight: 600)
         .background(Theme.Surface.content)
         .onAppear { reload() }
-        // Marks, restores and new pairs made anywhere else show here.
-        .followsLibraryChanges(model, [.items, .duplicates]) { reload() }
+        // Marks and restores made anywhere else show here.
+        .followsLibraryChanges(model, [.items]) { reload() }
         // "Paused" is said only while the selected issue's repair waits;
         // the moment it does not, it is not.
         .onChange(of: selectedIssueID.map(repairs.isRepairing) == true) { _, waiting in
             if !waiting { repairQueuePaused = false }
         }
-        // A failed decision names its own pair; a new pair shows it no more.
-        .onChange(of: selectedCandidateID) { decisionError = nil }
         // Repairs queued or running, and whether the queue is paused:
         // asked of the library every two seconds while the window is up,
         // not waited for. The answer says when the last repair has gone
@@ -130,7 +113,6 @@ struct ReviewView: View {
             ThemeSegmentedControl(
                 selection: $mode,
                 options: [
-                    (Mode.duplicates, Mode.duplicates.title(candidates.count)),
                     (Mode.deleteList, Mode.deleteList.title(deleteList.count)),
                     (Mode.issues, Mode.issues.title(issues.count)),
                 ],
@@ -153,7 +135,6 @@ struct ReviewView: View {
 
     private var headline: String {
         switch mode {
-        case .duplicates: "\(candidates.count) pairs awaiting a decision"
         case .deleteList:
             "\(deleteList.count) marked · \(ByteCountFormatter.string(fromByteCount: reclaimable, countStyle: .file)) reclaimable"
         case .issues: "\(issues.count) files flagged"
@@ -167,10 +148,6 @@ struct ReviewView: View {
             ScrollView {
                 VStack(spacing: 1) {
                     switch mode {
-                    case .duplicates:
-                        ForEach(candidates) { candidate in
-                            candidateRow(candidate)
-                        }
                     case .deleteList:
                         ForEach(deleteList) { item in
                             queueRow(
@@ -193,7 +170,7 @@ struct ReviewView: View {
                 }
                 .padding(.vertical, 6)
             }
-            // Counted PER QUEUE — the three share one window and must
+            // Counted PER QUEUE — the two share one window and must
             // never borrow each other's numbers.
             Rectangle().fill(Theme.Border.standard).frame(height: 1)
             VStack(alignment: .leading, spacing: 4) {
@@ -248,20 +225,6 @@ struct ReviewView: View {
         "Neither is reverted from a log: a repair keeps its original under _Replaced, and a deleted file is in the Trash until that is emptied.",
     ]
 
-    private func candidateRow(_ candidate: DuplicateCandidate) -> some View {
-        let a = itemsByID[candidate.itemAID]?.fileName ?? "?"
-        let b = itemsByID[candidate.itemBID]?.fileName ?? "?"
-        var meta = sourceLabel(candidate)
-        if let confidence = candidate.confidence {
-            meta += String(format: " · %.0f%%", confidence * 100)
-        }
-        return queueRow(
-            title: a, meta: "\(b)\n\(meta)",
-            dot: Theme.Status.mauve,
-            selected: selectedCandidateID == candidate.id,
-            onSelect: { selectedCandidateID = candidate.id })
-    }
-
     private func queueRow(
         title: String, meta: String, dot: Color, selected: Bool, onSelect: @escaping () -> Void
     ) -> some View {
@@ -293,14 +256,6 @@ struct ReviewView: View {
         .onTapAsButton(perform: onSelect)
     }
 
-    private func sourceLabel(_ candidate: DuplicateCandidate) -> String {
-        switch candidate.source {
-        case .manual: "manual"
-        case .fingerprint: "fingerprint"
-        case .contentHash: "identical file"
-        }
-    }
-
     private func markedBy(_ item: MediaItem) -> String {
         let reason = item.relativePath.lowercased().hasPrefix("_todelete/")
             ? "staged" : "triage pass"
@@ -311,49 +266,8 @@ struct ReviewView: View {
 
     @ViewBuilder private var centre: some View {
         switch mode {
-        case .duplicates: duplicatesCentre
         case .deleteList: deleteCentre
         case .issues: issuesCentre
-        }
-    }
-
-    @ViewBuilder private var duplicatesCentre: some View {
-        if let candidate = candidates.first(where: { $0.id == selectedCandidateID }),
-           let a = itemsByID[candidate.itemAID], let b = itemsByID[candidate.itemBID] {
-            VStack(alignment: .leading, spacing: 0) {
-                if let lastOutcome {
-                    Text(lastOutcome)
-                        .font(Theme.ui(11.5))
-                        .foregroundStyle(Theme.Text.tertiary)
-                        .padding(.horizontal, 16)
-                        .padding(.top, 10)
-                }
-                if let decisionError {
-                    Text(decisionError)
-                        .font(Theme.ui(11.5))
-                        .foregroundStyle(Theme.Status.red)
-                        .padding(.horizontal, 16)
-                        .padding(.top, 6)
-                }
-                CompareView(
-                    candidate: candidate, itemA: a, itemB: b,
-                    onResolved: { outcome in
-                        decisionError = nil
-                        lastOutcome = outcome
-                        resolvedThisPass[.duplicates, default: 0] += 1
-                        reload()
-                    },
-                    onFailed: { decisionError = $0 })
-                    .id(candidate.id)
-            }
-        } else if !firstRead.landed {
-            FirstReadPlaceholder()
-        } else {
-            empty(
-                title: candidates.isEmpty ? "No pending duplicates" : "Pick a pair",
-                detail: candidates.isEmpty
-                    ? "The sweeps flag identical files and fingerprint matches here."
-                    : "Pick the one to keep. The others move to the delete list — this screen never deletes anything itself.")
         }
     }
 
@@ -363,10 +277,10 @@ struct ReviewView: View {
         } else if firstRead.showsEmpty(deleteList.isEmpty) {
             empty(
                 title: "Nothing marked for deletion",
-                detail: "Press D during a triage pass, or resolve a duplicate group, and the files land here.")
+                detail: "Press D during a triage pass, and the files land here.")
         } else {
             VStack(spacing: 0) {
-                Text("Everything marked with D during triage, plus the losing copy of every duplicate you have resolved. Nothing here has been touched yet.")
+                Text("Everything marked with D during triage. Nothing here has been touched yet.")
                     .font(Theme.ui(11.5))
                     .foregroundStyle(Theme.Text.tertiary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -490,8 +404,6 @@ struct ReviewView: View {
             Spacer()
             StatusLine(errorText.map { .error($0) })
             switch mode {
-            case .duplicates:
-                EmptyView()
             case .deleteList:
                 Button("Restore selected") { restoreSelected() }
                     .buttonStyle(SecondaryButtonStyle(compact: true))
@@ -547,8 +459,6 @@ struct ReviewView: View {
 
     private var consequence: String {
         switch mode {
-        case .duplicates:
-            "Keeping one copy sends the rest to the delete list. Nothing is removed from disk here."
         case .deleteList:
             deleteTicked.isEmpty
                 ? "Nothing selected. Tick the files you want gone."
@@ -712,7 +622,7 @@ struct ReviewView: View {
         }
     }
 
-    /// The candidate/item fetch runs off the main actor — the window's
+    /// The fetch runs off the main actor — the window's
     /// open used to block on it.
     private func reload() {
         let service = model.service, appDatabase = app.appDatabase
@@ -720,18 +630,12 @@ struct ReviewView: View {
         let generation = reloadGeneration
         Task {
             do {
-                // The pairs with their items, the delete list, the items
-                // that will not play and what the delete list would free,
-                // as one answer from the library.
+                // The delete list, the items that will not play and what
+                // the delete list would free, as one answer from the
+                // library.
                 let lists = try await service.reviewLists()
                 guard generation == reloadGeneration else { return }
                 firstRead.land()
-                candidates = lists.candidates
-                itemsByID = lists.candidateItems
-                if selectedCandidateID == nil
-                    || !candidates.contains(where: { $0.id == selectedCandidateID }) {
-                    selectedCandidateID = candidates.first?.id
-                }
                 deleteList = lists.deleteList
                 // A file arrives ticked — the list exists because you
                 // already marked it — and keeps whatever you set after.
@@ -910,423 +814,5 @@ private struct IssueDetail: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-    }
-}
-
-/// The side-by-side compare. The matcher proposes: a quality score with
-/// its labelled breakdown, a metric-by-metric comparison with the better
-/// value marked, and why the pair matched at all.
-///
-/// **Keep both** is not the same as **Not duplicates**: a pro-shot and an
-/// audience capture of the same set match at 94% and are both worth
-/// having, and the matcher does not know that.
-private struct CompareView: View {
-    @Environment(BrowseModel.self) private var model
-    let candidate: DuplicateCandidate
-    let itemA: MediaItem
-    let itemB: MediaItem
-    /// Called with what the decision came to, for the review window to
-    /// show — this pane goes as soon as the next pair is selected.
-    let onResolved: (String?) -> Void
-    /// A decision that failed after its work went off the main actor: said
-    /// by the parent, since this pane may have been replaced meanwhile.
-    let onFailed: (String) -> Void
-
-    @State private var keeperID: UUID?
-    @State private var mergeSelection: Set<UUID> = []
-    @State private var mergeableTags: [Tag] = []
-    @State private var errorText: String?
-    @State private var deciding = false
-
-    var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 12) {
-                Text("Pick the one to keep. The others move to the delete list — this screen never deletes anything itself.")
-                    .font(Theme.ui(11.5))
-                    .foregroundStyle(Theme.Text.tertiary)
-                HStack(alignment: .top, spacing: 14) {
-                    ComparePane(
-                        item: itemA, other: itemB,
-                        isKeeper: keeperID == itemA.id,
-                        isBestQuality: bestQualityID == itemA.id) { choose(itemA.id) }
-                    ComparePane(
-                        item: itemB, other: itemA,
-                        isKeeper: keeperID == itemB.id,
-                        isBestQuality: bestQualityID == itemB.id) { choose(itemB.id) }
-                }
-                whyMatched
-                if let keeperID { mergePanel(keeperID: keeperID) } else { unresolvedActions }
-                if let errorText {
-                    Text(errorText).font(Theme.ui(11.5)).foregroundStyle(Theme.Status.red)
-                }
-            }
-            .padding(16)
-        }
-    }
-
-    private var bestQualityID: UUID? {
-        let a = QualityScore.compute(for: itemA).total
-        let b = QualityScore.compute(for: itemB).total
-        if abs(a - b) < 0.5 { return nil }
-        return a > b ? itemA.id : itemB.id
-    }
-
-    /// Why these matched — including the reliability floor, where it is
-    /// the reason a pair is absent rather than present.
-    private var whyMatched: some View {
-        VStack(alignment: .leading, spacing: 5) {
-            Text("Why these matched").modifier(Theme.sectionLabel())
-            ForEach(reasons, id: \.self) { reason in
-                Text("· \(reason)")
-                    .font(Theme.ui(11.5))
-                    .foregroundStyle(Theme.Text.tertiary)
-            }
-        }
-        .padding(11)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(
-            RoundedRectangle(cornerRadius: Theme.Radius.card)
-                .fill(Theme.Surface.raised)
-                .stroke(Theme.Border.standard, lineWidth: 1))
-    }
-
-    private var reasons: [String] {
-        var lines: [String] = []
-        switch candidate.source {
-        case .contentHash:
-            lines.append("Identical file contents — the same hash, byte for byte.")
-        case .fingerprint:
-            if let confidence = candidate.confidence {
-                lines.append(String(
-                    format: "Audio fingerprint match at %.0f%%.", confidence * 100))
-            }
-            if let kind = candidate.matchKind {
-                lines.append(kind == .sameRecording
-                    ? "Scored as the same recording end to end."
-                    : "Scored as containment — one is a part of the other.")
-            }
-            lines.append("Fingerprint matching needs 25 seconds of audio; shorter files never appear here at all.")
-        case .manual:
-            lines.append("Flagged by hand.")
-        }
-        if let a = itemA.durationSeconds, let b = itemB.durationSeconds {
-            lines.append(String(format: "Duration differs by %.1f s.", abs(a - b)))
-        }
-        return lines
-    }
-
-    private var unresolvedActions: some View {
-        HStack(spacing: 9) {
-            Text("Choose which file to keep, or say the matcher got it wrong.")
-                .font(Theme.ui(11.5))
-                .foregroundStyle(Theme.Text.meta)
-            Spacer()
-            Button("Keep both") { keepBoth() }
-                .buttonStyle(SecondaryButtonStyle(compact: true))
-                .help("Both copies are wanted — the pair leaves the queue and neither file is staged")
-                .disabled(deciding)
-            Button("Not Duplicates") { reject() }
-                .buttonStyle(SecondaryButtonStyle(compact: true))
-                .help("The matcher got it wrong — the pair is never re-flagged")
-                .disabled(deciding)
-        }
-    }
-
-    @ViewBuilder
-    private func mergePanel(keeperID: UUID) -> some View {
-        let loser = keeperID == itemA.id ? itemB : itemA
-        VStack(alignment: .leading, spacing: 8) {
-            if !mergeableTags.isEmpty {
-                Text("Carry these tags from the file being removed:")
-                    .font(Theme.ui(12))
-                    .foregroundStyle(Theme.Text.secondary)
-                FlowRow(spacing: 5) {
-                    ForEach(mergeableTags) { tag in
-                        Button {
-                            if mergeSelection.contains(tag.id) {
-                                mergeSelection.remove(tag.id)
-                            } else {
-                                mergeSelection.insert(tag.id)
-                            }
-                        } label: {
-                            Text(tag.name)
-                                .font(Theme.ui(11.5))
-                                .foregroundStyle(
-                                    mergeSelection.contains(tag.id)
-                                        ? Theme.Text.onAmber : Theme.Text.tertiary)
-                                .padding(.vertical, 3)
-                                .padding(.horizontal, 9)
-                                .background(
-                                    Capsule().fill(
-                                        mergeSelection.contains(tag.id)
-                                            ? Theme.Accent.amber : Color.clear))
-                                .overlay(
-                                    Capsule().stroke(
-                                        mergeSelection.contains(tag.id)
-                                            ? Theme.Accent.amber : Theme.Border.subtleButton,
-                                        lineWidth: 1))
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-            }
-            HStack(spacing: 9) {
-                // While a decision is being carried out every other answer
-                // waits: the decision has already committed, and a "Not
-                // Duplicates" landing mid-move rewrote it while the loser
-                // was still staged.
-                Button("Cancel") { self.keeperID = nil }
-                    .buttonStyle(SecondaryButtonStyle(compact: true))
-                    .disabled(deciding)
-                Spacer()
-                Button("Keep both") { keepBoth() }
-                    .buttonStyle(SecondaryButtonStyle(compact: true))
-                    .disabled(deciding)
-                Button("Not Duplicates") { reject() }
-                    .buttonStyle(SecondaryButtonStyle(compact: true))
-                    .disabled(deciding)
-                Button("Send \u{201C}\(loser.fileName)\u{201D} to the delete list") {
-                    decide(keeperID: keeperID, loserID: loser.id)
-                }
-                .buttonStyle(PrimaryButtonStyle())
-                .disabled(deciding)
-            }
-        }
-        .padding(12)
-        .background(
-            RoundedRectangle(cornerRadius: Theme.Radius.card)
-                .fill(Theme.Surface.raised)
-                .stroke(Theme.Border.standard, lineWidth: 1))
-    }
-
-    private func choose(_ id: UUID) {
-        keeperID = id
-        let loserID = id == itemA.id ? itemB.id : itemA.id
-        let service = model.service
-        Task {
-            do {
-                let tags = try await service.mergeableTags(keeperID: id, loserID: loserID)
-                // The other of the pair may have been chosen meanwhile.
-                guard keeperID == id else { return }
-                mergeableTags = tags
-                mergeSelection = Set(tags.map(\.id))
-                errorText = nil
-            } catch {
-                errorText = "\(error)"
-            }
-        }
-    }
-
-    /// The decision stages the loser's file — a physical move, which on
-    /// a slow or network volume used to beachball the window. Off the
-    /// main actor, like every other staging move.
-    private func decide(keeperID: UUID, loserID: UUID) {
-        guard !deciding else { return }
-        deciding = true
-        let service = model.service, candidateID = candidate.id, merge = mergeSelection
-        Task {
-            let result: Result<DecideOutcome, any Error>
-            do {
-                result = .success(try await service.decideDuplicate(
-                    keeperID: keeperID, loserID: loserID, candidateID: candidateID, mergeTagIDs: merge))
-            } catch {
-                result = .failure(error)
-            }
-            deciding = false
-            switch result {
-            case .success(let outcome):
-                var text = "Kept. \(outcome.tagsMerged) tags carried over."
-                // The honest failure: a tag that could not carry because the
-                // keeper already holds one in that single-value category.
-                // Kept, and kept per tag.
-                if !outcome.skippedSingleValue.isEmpty {
-                    text += " " + outcome.skippedSingleValue.joined(separator: " ")
-                }
-                // The decision is saved even when the file could not be
-                // moved; say so, or "Kept." reads as done while the loser
-                // is still where it was.
-                if let warning = outcome.stagingWarning { text += " " + warning }
-                errorText = nil
-                onResolved(text)
-            case .failure(let error):
-                onFailed("Could not decide \(itemA.fileName) / \(itemB.fileName): \(error)")
-            }
-        }
-    }
-
-    private func reject() {
-        guard !deciding else { return }
-        deciding = true
-        let service = model.service, candidateID = candidate.id
-        Task {
-            defer { deciding = false }
-            do {
-                try await service.rejectDuplicate(candidateID: candidateID)
-                onResolved("Marked as not duplicates.")
-            } catch { errorText = "\(error)" }
-        }
-    }
-
-    private func keepBoth() {
-        guard !deciding else { return }
-        deciding = true
-        let service = model.service, candidateID = candidate.id
-        Task {
-            defer { deciding = false }
-            do {
-                try await service.keepBothDuplicates(candidateID: candidateID)
-                onResolved("Kept both.")
-            } catch { errorText = "\(error)" }
-        }
-    }
-}
-
-private struct ComparePane: View {
-    @Environment(BrowseModel.self) private var model
-    let item: MediaItem
-    let other: MediaItem
-    let isKeeper: Bool
-    let isBestQuality: Bool
-    let onKeep: () -> Void
-
-    @State private var thumbnail: NSImage?
-
-    private var score: QualityScoreResult { QualityScore.compute(for: item) }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 7) {
-            ZStack {
-                RoundedRectangle(cornerRadius: Theme.Radius.control)
-                    .fill(Theme.Surface.page)
-                    .aspectRatio(16 / 9, contentMode: .fit)
-                if let thumbnail {
-                    Image(nsImage: thumbnail)
-                        .resizable()
-                        .aspectRatio(contentMode: .fill)
-                        .aspectRatio(16 / 9, contentMode: .fit)
-                        .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.control))
-                }
-                if isBestQuality {
-                    ThemeBadge(
-                        text: "best quality", fill: Theme.Status.goodBadgeFill,
-                        foreground: Theme.Status.greenBright)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                        .padding(7)
-                }
-            }
-            Text(item.fileName)
-                .font(Theme.ui(12.5, .semibold))
-                .foregroundStyle(Theme.Text.primary)
-                .lineLimit(1)
-                .truncationMode(.middle)
-            PathText(path: item.relativePath, size: 10)
-
-            // Metric by metric, with the better value marked. The matcher
-            // proposes; this is what it is proposing FROM.
-            VStack(spacing: 2) {
-                metric("Duration", value: item.durationSeconds, other: other.durationSeconds,
-                       format: { $0.map(TransportBarTime.format) ?? "—" })
-                metric("Size", value: Double(item.fileSize), other: Double(other.fileSize),
-                       format: { $0.map { ByteCountFormatter.string(fromByteCount: Int64($0), countStyle: .file) } ?? "—" })
-                if item.kind == .video {
-                    metric(
-                        "Pixels",
-                        value: item.width.flatMap { w in item.height.map { Double(w * $0) } },
-                        other: other.width.flatMap { w in other.height.map { Double(w * $0) } },
-                        format: { _ in "\(item.width ?? 0)×\(item.height ?? 0)" })
-                }
-                metric("Bitrate", value: item.bitrate.map(Double.init),
-                       other: other.bitrate.map(Double.init),
-                       format: { $0.map { "\(Int($0 / 1000)) kbps" } ?? "—" })
-            }
-
-            HStack(spacing: 6) {
-                Text(String(format: "%.0f", score.total))
-                    .font(Theme.mono(17, .bold))
-                    .foregroundStyle(Theme.Text.primary)
-                Text("/ 100")
-                    .font(Theme.ui(11))
-                    .foregroundStyle(Theme.Text.meta)
-            }
-            ForEach(Array(score.components.enumerated()), id: \.offset) { _, component in
-                HStack {
-                    Text(component.label)
-                        .font(Theme.ui(10.5))
-                        .foregroundStyle(Theme.Text.meta)
-                    Spacer()
-                    if component.maxPoints > 0 {
-                        Text(String(format: "%.0f/%.0f", component.points, component.maxPoints))
-                            .font(Theme.mono(10))
-                            .foregroundStyle(Theme.Text.quaternary)
-                    }
-                }
-                .help(component.note ?? "")
-            }
-
-            SignalSummaryView(item: item)
-                .padding(.top, 3)
-
-            HStack {
-                Button("Play") {
-                    // The Review window swaps to the player in place
-                    // (AuxiliaryWindowView), same pattern as the library
-                    // window.
-                    model.playerRequest = PlayerRequest(
-                        libraryID: model.libraryID, itemID: item.id, playlist: [item.id],
-                        name: "Compare")
-                }
-                .buttonStyle(SecondaryButtonStyle(compact: true))
-                .disabled(!model.isOnline(item))
-                Spacer()
-                Button(isKeeper ? "Keeping this" : "Keep this", action: onKeep)
-                    .buttonStyle(isKeeper ? AnyButtonStyleBox(PrimaryButtonStyle())
-                        : AnyButtonStyleBox(SecondaryButtonStyle(compact: true)))
-            }
-        }
-        .padding(11)
-        .frame(maxWidth: .infinity)
-        .background(
-            RoundedRectangle(cornerRadius: Theme.Radius.card)
-                .fill(Theme.Surface.raised)
-                .stroke(isKeeper ? Theme.Accent.amber : Theme.Border.standard, lineWidth: 1))
-        .task(id: item.id) {
-            let data = await ThumbnailProvider.shared.thumbnailData(
-                itemID: item.id, libraryID: model.libraryID,
-                durationSeconds: item.durationSeconds,
-                fetchStored: model.storedThumbnail(for: item), resolveFile: model.fileResolver(for: item))
-            thumbnail = await ThumbnailImages.shared.image(
-                libraryID: model.libraryID, itemID: item.id, data: data, points: nil)
-        }
-    }
-
-    /// Higher is better for every metric here; the better value goes
-    /// green and the other stays neutral rather than going red — one of
-    /// them is going to be kept, and neither is wrong.
-    private func metric(
-        _ label: String, value: Double?, other: Double?, format: (Double?) -> String
-    ) -> some View {
-        let better = (value ?? 0) > (other ?? 0)
-        return HStack {
-            Text(label)
-                .font(Theme.ui(11))
-                .foregroundStyle(Theme.Text.meta)
-            Spacer()
-            Text(format(value))
-                .font(Theme.mono(10.5))
-                .foregroundStyle(better ? Theme.Status.green : Theme.Text.quaternary)
-        }
-    }
-}
-
-/// Type-erases a button style so one call site can choose between two.
-private struct AnyButtonStyleBox: ButtonStyle {
-    private let make: (Configuration) -> AnyView
-
-    init<S: ButtonStyle>(_ style: S) {
-        make = { configuration in AnyView(style.makeBody(configuration: configuration)) }
-    }
-
-    func makeBody(configuration: Configuration) -> some View {
-        make(configuration)
     }
 }

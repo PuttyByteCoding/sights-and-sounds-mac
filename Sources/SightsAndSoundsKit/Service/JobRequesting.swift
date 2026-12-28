@@ -24,8 +24,8 @@ public protocol JobRequesting: Sendable {
     /// left as it is.
     func cancelJob(id: UUID) async throws
 
-    /// Wake the library's workers: hashes, thumbnails and the duplicate
-    /// sweeps, for whatever has arrived since they last ran. A signal,
+    /// Wake the library's workers: thumbnails, and hashes where the
+    /// library uses MD5, for whatever has arrived since they last ran. A signal,
     /// not a command — asked for while they are pending, it queues
     /// nothing — and it returns once they are queued and the queue
     /// started, not when they are done. Said after an import, or any

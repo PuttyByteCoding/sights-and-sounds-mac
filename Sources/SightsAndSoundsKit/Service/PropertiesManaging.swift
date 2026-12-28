@@ -21,6 +21,11 @@ public protocol PropertiesManaging: Sendable {
     /// The extensions this library takes as video and as audio, in
     /// place of the app's own; nil for either goes back to the app's.
     func setExtensionOverrides(video: [String]?, audio: [String]?) async throws
+
+    /// Whether this library hashes its files with MD5 to find identical
+    /// ones. Off, nothing reads a file to hash it; the hashes already
+    /// made are kept.
+    func setUsesMD5(_ uses: Bool) async throws
 }
 
 public struct LibraryProperties: Codable, Equatable, Sendable {
@@ -49,9 +54,7 @@ public struct LibraryProperties: Codable, Equatable, Sendable {
     public var hashable = 0
     public var thumbnailsOnDisk = 0
     public var thumbnailFailures = 0
-    public var fingerprints = 0
     public var ocrItems = 0
-    public var pendingDuplicates = 0
     public var categories = 0
     public var tags = 0
     public var fields = 0
@@ -95,7 +98,6 @@ extension LocalLibraryService {
                 "SELECT COUNT(*) FROM mediaItem WHERE parentMediaItemID IS NULL AND clipExported = 0")
             filled.thumbnailFailures = try count(
                 "SELECT COUNT(*) FROM thumbnailState WHERE failureMessage IS NOT NULL")
-            filled.fingerprints = try count("SELECT COUNT(*) FROM audioFingerprint")
             filled.ocrItems = try count("SELECT COUNT(DISTINCT mediaItemID) FROM ocrTextLine")
             filled.categories = try count("SELECT COUNT(*) FROM tagCategory")
             filled.tags = try count("SELECT COUNT(*) FROM tag")
@@ -112,7 +114,6 @@ extension LocalLibraryService {
             return filled
         }
 
-        properties.pendingDuplicates = try library.pendingCandidates().count
         // Last backup comes from the backups on disk — the only place
         // that fact exists.
         properties.lastBackup = LibraryDatabase
@@ -146,5 +147,11 @@ extension LocalLibraryService {
 
     public func setExtensionOverrides(video: [String]?, audio: [String]?) async throws {
         try library.setExtensionOverrides(video: video, audio: audio)
+    }
+
+    public func setUsesMD5(_ uses: Bool) async throws {
+        try await library.writer.write { db in
+            try db.execute(sql: "UPDATE libraryInfo SET md5ForDuplicates = ?", arguments: [uses])
+        }
     }
 }

@@ -194,11 +194,8 @@ struct BrowseView: View {
                         openAux(.review)
                     } label: {
                         Destination.review.label
-                            .badge(model.pendingDuplicateCount)
                     }
-                    .help(model.pendingDuplicateCount > 0
-                        ? "\(model.pendingDuplicateCount) duplicate pairs, plus the delete list and playback issues"
-                        : "Duplicates, the delete list and playback issues")
+                    .help("The delete list and playback issues")
                 }
                 ToolbarItem {
                     Button(action: { openAux(.watched) }) {

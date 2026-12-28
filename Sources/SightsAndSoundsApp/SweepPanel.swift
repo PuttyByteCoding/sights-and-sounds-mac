@@ -2,16 +2,16 @@ import SwiftUI
 import SightsAndSoundsKit
 
 /// The derived-data ledger inside Background Tasks: one row per data
-/// kind — content hashes, audio fingerprints, embedded metadata,
-/// media signal, thumbnails, duplicate check — with the three moves that exist for
-/// every sweep in the app:
+/// kind — content hashes in a library that uses MD5, embedded metadata,
+/// media signal, thumbnails — with the three moves that exist for every
+/// sweep in the app:
 ///
 /// **Verify** runs the sweep as-is, which fills MISSING data only.
 /// **Retry failed** deletes the failure rows first — a failure row is
 /// what stops a sweep re-probing a broken file forever, so retry IS row
 /// deletion. **Recalculate all** forgets the data itself, then sweeps.
 ///
-/// Closed by default, under the lane cards: six rows and their buttons
+/// Closed by default, under the lane cards: the rows and their buttons
 /// are ~320pt, which at the window's minimum height pushed the lanes
 /// and the table — the state of the machine — below the fold. The
 /// header row stays, and a sweep started here keeps running and keeps
@@ -46,7 +46,7 @@ struct SweepPanel: View {
                         .font(Theme.ui(Theme.TypeScale.secondary))
                         .foregroundStyle(Theme.Text.quaternary)
                 } else {
-                    ForEach(SweepKind.allCases) { kind in
+                    ForEach(Self.kinds(in: statuses)) { kind in
                         row(kind)
                     }
                 }
@@ -133,6 +133,12 @@ struct SweepPanel: View {
         app.openLibraries(withAWindow: true)
     }
 
+    /// The sweeps this library has. Hashing is one only where the
+    /// library uses MD5, and the answer names it only then.
+    static func kinds(in statuses: [SweepKind: SweepStatus]) -> [SweepKind] {
+        SweepKind.allCases.filter { $0 != .contentHash || statuses[$0] != nil }
+    }
+
     private func row(_ kind: SweepKind) -> some View {
         let status = statuses[kind]
         return HStack(spacing: 10) {
@@ -172,16 +178,11 @@ struct SweepPanel: View {
                 .help("Run the sweep — fills missing data, touches nothing that exists")
             Button("Retry Failed") { retryFailed(kind) }
                 .buttonStyle(SecondaryButtonStyle(compact: true))
-                .disabled(!kind.canRetry || (statuses[kind]?.failed ?? 0) == 0)
-                .help(kind.canRetry
-                    ? "Clear the failure rows, then sweep — broken files get one more chance"
-                    : "This sweep records no failures")
+                .disabled((statuses[kind]?.failed ?? 0) == 0)
+                .help("Clear the failure rows, then sweep — broken files get one more chance")
             Button("Recalculate All") { confirmRecalc = kind }
                 .buttonStyle(SecondaryButtonStyle(compact: true))
-                .disabled(!kind.canRecalculate)
-                .help(kind.canRecalculate
-                    ? "Forget every item's stored data for this kind, then rebuild"
-                    : "Rejected pairs stay rejected — rerunning the check is Verify")
+                .help("Forget every item's stored data for this kind, then rebuild")
         }
         .disabled(runningHere.contains(kind))
         .padding(.vertical, 4)
@@ -246,22 +247,18 @@ extension SweepKind {
     var title: String {
         switch self {
         case .contentHash: "Content Hashes (MD5)"
-        case .fingerprint: "Audio Fingerprints"
         case .metadata: "Embedded Metadata"
         case .signal: "Media Signal"
         case .thumbnails: "Thumbnails"
-        case .duplicates: "Duplicate Check"
         }
     }
 
     var detail: String {
         switch self {
-        case .contentHash: "Identity hash per file — duplicates and the migration boundary key off it."
-        case .fingerprint: "Acoustic fingerprints for near-duplicate matching."
+        case .contentHash: "Reads every byte of each file, to tell which files are identical. On because this library uses MD5."
         case .metadata: "The ffprobe pairs Tag Analysis mines."
         case .signal: "What each file declares about its encoding, and how its frames are really timed."
         case .thumbnails: "The grid's stills. A file with no frame to show is skipped until retried."
-        case .duplicates: "Pairs flagged from hashes and fingerprints. Hash pairs are checked after each import; fingerprint matching runs only when started here. Rejected pairs stay rejected, so there is nothing to recalculate."
         }
     }
 }

@@ -89,7 +89,6 @@ final class StubLibraryService: LibraryService, @unchecked Sendable {
     func sidebarCounts(kinds: MediaKinds) async throws -> SidebarCounts {
         try await run { try await base.sidebarCounts(kinds: kinds) }
     }
-    func pendingDuplicateCount() async throws -> Int { try await run { try await base.pendingDuplicateCount() } }
     func savedFilters() async throws -> [SavedFilter] { try await run { try await base.savedFilters() } }
     func savedFilterCounts(kinds: MediaKinds) async throws -> [UUID: Int] {
         try await run { try await base.savedFilterCounts(kinds: kinds) }
@@ -211,23 +210,6 @@ final class StubLibraryService: LibraryService, @unchecked Sendable {
     func reviewLists() async throws -> ReviewLists {
         try await run { try await base.reviewLists() }
     }
-    func mergeableTags(keeperID: UUID, loserID: UUID) async throws -> [SightsAndSoundsKit.Tag] {
-        try await run { try await base.mergeableTags(keeperID: keeperID, loserID: loserID) }
-    }
-    func decideDuplicate(
-        keeperID: UUID, loserID: UUID, candidateID: UUID?, mergeTagIDs: Set<UUID>
-    ) async throws -> DecideOutcome {
-        try await run {
-            try await base.decideDuplicate(
-                keeperID: keeperID, loserID: loserID, candidateID: candidateID, mergeTagIDs: mergeTagIDs)
-        }
-    }
-    func rejectDuplicate(candidateID: UUID) async throws {
-        try await run { try await base.rejectDuplicate(candidateID: candidateID) }
-    }
-    func keepBothDuplicates(candidateID: UUID) async throws {
-        try await run { try await base.keepBothDuplicates(candidateID: candidateID) }
-    }
     func unsavedSegmentsOfMarked(itemIDs: [UUID]?) async throws -> [LibraryDatabase.UnsavedSegments] {
         try await run { try await base.unsavedSegmentsOfMarked(itemIDs: itemIDs) }
     }
@@ -297,6 +279,7 @@ final class StubLibraryService: LibraryService, @unchecked Sendable {
     func setExtensionOverrides(video: [String]?, audio: [String]?) async throws {
         try await run { try await base.setExtensionOverrides(video: video, audio: audio) }
     }
+    func setUsesMD5(_ uses: Bool) async throws { try await run { try await base.setUsesMD5(uses) } }
 
     // MARK: AnalysisManaging
 

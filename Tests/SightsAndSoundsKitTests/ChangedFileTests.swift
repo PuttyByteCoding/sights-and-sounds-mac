@@ -28,9 +28,7 @@ import Testing
             try twin.insert(db)
             try ContentHashFailure(mediaItemID: item.id, message: "timed out").insert(db)
             try MetadataSweepState(mediaItemID: item.id, failureMessage: nil).insert(db)
-            try FingerprintFailure(mediaItemID: item.id, message: "fpcalc could not decode").insert(db)
             try ThumbnailState(mediaItemID: item.id, generated: false, failureMessage: "no frame").upsert(db)
-            try DuplicateCandidate(itemA: item.id, itemB: twin.id, source: .contentHash, confidence: 1).insert(db)
         }
         // A stage that read the file well, with a curve, and conclusions
         // drawn from it: every Media Signal table holds a row.
@@ -78,9 +76,7 @@ import Testing
         #expect(try await s.library.writer.read { try MediaItem.fetchOne($0, key: id)?.contentHash } == nil)
         #expect(try await count(s.library, "SELECT COUNT(*) FROM contentHashFailure WHERE mediaItemID = ?", id) == 0)
         #expect(try await count(s.library, "SELECT COUNT(*) FROM metadataSweepState WHERE mediaItemID = ?", id) == 0)
-        #expect(try await count(s.library, "SELECT COUNT(*) FROM fingerprintFailure WHERE mediaItemID = ?", id) == 0)
         #expect(try await count(s.library, "SELECT COUNT(*) FROM thumbnailState WHERE mediaItemID = ?", id) == 0)
-        #expect(try await count(s.library, "SELECT COUNT(*) FROM duplicateCandidate WHERE itemAID = ? OR itemBID = ?1", id) == 0)
         // The stage that read the same streams stays; the one that failed goes.
         #expect(try await count(s.library, "SELECT COUNT(*) FROM mediaSignalStage WHERE mediaItemID = ?", id)
                 == before["mediaSignalStage"]! - 1)
@@ -104,7 +100,6 @@ import Testing
                       "mediaSignalSeries", "mediaSignalEvidence", "mediaSignalInference"] {
             #expect(try await count(s.library, "SELECT COUNT(*) FROM \(table) WHERE mediaItemID = ?", id) == 0, "\(table)")
         }
-        #expect(try await count(s.library, "SELECT COUNT(*) FROM fingerprintFailure WHERE mediaItemID = ?", id) == 0)
         #expect(try await count(s.library, "SELECT COUNT(*) FROM metadataSweepState WHERE mediaItemID = ?", id) == 0)
     }
 }

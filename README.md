@@ -106,29 +106,10 @@ follow. Full context, locked decisions and the 11-phase plan live in
     share it, so cancellation works from anywhere.
   - Background Tasks window: every library's jobs, live progress,
     summaries, cancellation.
-- ✅ **Phase 6a** (merged): duplicate detection.
-  - The fingerprint matcher, ported with its measured thresholds intact
-    (BER 0.30 gate, the 25s reliability floor, the calibrated 14-bit
-    relative prefilter) — including both survey-hardened behaviors: the
-    in-loop overlap floor and the asymmetric-stride offset voting.
-  - Candidate pairs: order-normalized, one row per pair ever — a
-    rejected pair permanently blocks re-flagging. Human review absolute.
-  - Three sweeps on the maintenance signal: identical hashes, audio
-    fingerprint capture (fpcalc; a missing tool is a note with install
-    guidance, not a failure), and prefiltered fingerprint matching.
-  - Compare view, quality scoring and decide-and-merge landed as 6b.
-- ✅ **Phase 6b** (merged): compare and decide.
-  - QualityScore ported: scaled composition (missing signal analysis is
-    a non-special case), tier tables intact, blockiness deliberately an
-    unscored annotation until a real calibration exists.
-  - Decide semantics ported: the library recomputes mergeability (never
-    trusts the caller), single-value categories claim in-loop so the
-    keeper's pick always wins exactly once, a deletion-staged keeper is
-    refused, skipped merges are explained. Loser is flag-marked; the
-    physical staging move joins in Phase 7.
-  - Review UI: candidate queue with source/confidence, side-by-side
-    compare with thumbnails, metadata, score breakdowns, tag carry-over
-    toggles, Keep/Not Duplicates. Toolbar badge shows pending count.
+- **Phases 6a and 6b** (merged, since removed): duplicate detection —
+  the fingerprint matcher, the sweeps, and compare and decide. It did not
+  work well enough to keep. Content hashing stays, as a setting each
+  library turns on ("Use MD5 for duplicate detection", off by default).
 - ✅ **Phase 7a** (merged): revertible moves and staging.
   - Every file move goes through the FileAccess boundary with a paper
     trail: never overwrites (timestamp suffix on collision), retries

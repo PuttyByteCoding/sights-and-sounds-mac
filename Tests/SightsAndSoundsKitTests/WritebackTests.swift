@@ -98,8 +98,7 @@ import Testing
             try item.insert(db)
             try MediaItemTag(mediaItemID: item.id, tagID: larks.id).insert(db)
             try MetadataSweepState(mediaItemID: item.id, failureMessage: nil).insert(db)
-            // Failures on the old bytes, which the sweeps would skip it for.
-            try FingerprintFailure(mediaItemID: item.id, message: "fpcalc could not decode").insert(db)
+            // A failure on the old bytes, which the sweep would skip it for.
             try ThumbnailState(mediaItemID: item.id, generated: false, failureMessage: "no frame").upsert(db)
         }
         var findings = SignalFindings()
@@ -130,10 +129,9 @@ import Testing
         }
         #expect(examined == 1, "a tag write threw away Media Signal's readings, or kept the stage that failed")
         let failureMarks = try await library.writer.read { db in
-            try FingerprintFailure.filter(key: item.id).fetchCount(db)
-                + ThumbnailState.filter(sql: "mediaItemID = ? AND failureMessage IS NOT NULL", arguments: [item.id]).fetchCount(db)
+            try ThumbnailState.filter(sql: "mediaItemID = ? AND failureMessage IS NOT NULL", arguments: [item.id]).fetchCount(db)
         }
-        #expect(failureMarks == 0, "the old bytes' fingerprint or thumbnail failure still blocks the file")
+        #expect(failureMarks == 0, "the old bytes' thumbnail failure still blocks the file")
         let onDisk = try FileManager.default.attributesOfItem(atPath: file.path)[.size] as? Int64
         #expect(refreshed.fileSize == onDisk)
     }

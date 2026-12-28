@@ -33,7 +33,6 @@ import Testing
                 try band.insert(db)
                 try alpha.insert(db)
                 for row in [a, b, c] { try row.insert(db) }
-                try DuplicateCandidate(itemA: a.id, itemB: b.id, source: .contentHash, confidence: 1).insert(db)
             }
             _ = try library.createEmbeddedClip(
                 parentID: a.id, name: "Song", startSeconds: 1, endSeconds: 2, role: .song)
@@ -77,7 +76,6 @@ import Testing
         #expect(properties.songs == 1 && properties.clips == 0 && properties.exportedClips == 0)
         #expect(properties.mediaBytes == 3_300)
         #expect(properties.hashable == 3 && properties.hashed == 0)
-        #expect(properties.pendingDuplicates == 1)
         #expect(properties.categories == 1 && properties.tags == 1 && properties.fields == 0)
         #expect(properties.sources.map(\.name) == ["Away", "Here"])
         #expect(properties.sources.map(\.itemCount) == [1, 3])

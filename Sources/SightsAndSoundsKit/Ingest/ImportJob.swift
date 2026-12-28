@@ -282,11 +282,12 @@ public struct ImportJob: Job {
         await context.setSummary(finalSummary)
         try await queueHashing()
 
-        /// What this import brought in is hashed by a job of its own,
+        /// In a library that uses MD5, what this import brought in is
+        /// hashed by a job of its own,
         /// queued behind any other import and run in its turn — never
         /// something the next import waits for.
         func queueHashing() async throws {
-            guard !insertedIDs.isEmpty else { return }
+            guard !insertedIDs.isEmpty, info?.usesMD5 == true else { return }
             try await ContentHashJob.enqueue(in: context, itemIDs: insertedIDs)
         }
     }

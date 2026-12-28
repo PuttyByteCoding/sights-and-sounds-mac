@@ -15,9 +15,6 @@ public protocol BrowseReading: Sendable {
     /// cannot be from different moments.
     func sidebarCounts(kinds: MediaKinds) async throws -> SidebarCounts
 
-    /// Duplicate candidates still waiting for a decision.
-    func pendingDuplicateCount() async throws -> Int
-
     func savedFilters() async throws -> [SavedFilter]
 
     /// How many items each saved filter lists under the kinds shown. A
