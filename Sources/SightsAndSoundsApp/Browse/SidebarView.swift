@@ -435,7 +435,15 @@ struct SidebarView: View {
 
     // MARK: - Search
 
-    /// Every tag the typed query finds, grouped under its category. The
+    private var missingFound: [CategoryTags] {
+        let ids = Set(SidebarTagSearch.missingMatches(
+            tagSearch, in: model.vocabulary,
+            isSlotted: { model.filter.slot(of: .missingCategory($0)) != nil }).map(\.id))
+        return model.vocabulary.filter { ids.contains($0.category.id) }
+    }
+
+    /// Every status flag, Missing row and tag the typed query finds, the
+    /// tags grouped under their category. The
     /// rows are the same filter rows as in the categories, so clicking a
     /// result cycles its slot exactly as it would there.
     private var searchResults: some View {
@@ -443,7 +451,26 @@ struct SidebarView: View {
             tagSearch, in: model.vocabulary, aliases: model.tagAliases,
             isSlotted: { model.filter.slot(of: $0) != nil })
         let count = found.reduce(0) { $0 + $1.tags.count }
+        let statuses = SidebarTagSearch.statusMatches(
+            tagSearch, isSlotted: { model.filter.slot(of: .status($0)) != nil })
+        let missing = missingFound
         return VStack(alignment: .leading, spacing: 0) {
+            // Above the tags: there are few of these, and under eighty
+            // tags they would be out of sight.
+            if !statuses.isEmpty {
+                SidebarSectionLabel("Status")
+                VStack(alignment: .leading, spacing: 1) {
+                    ForEach(statuses, id: \.self) { statusFlagRow($0) }
+                }
+                .padding(.bottom, 11)
+            }
+            if !missing.isEmpty {
+                SidebarSectionLabel("Missing")
+                VStack(alignment: .leading, spacing: 1) {
+                    ForEach(missing) { missingRow(for: $0) }
+                }
+                .padding(.bottom, 11)
+            }
             SidebarSectionLabel(
                 count == 0 ? "No tags match"
                     : count >= SidebarTagSearch.limit ? "First \(count) matching tags"
@@ -573,7 +600,7 @@ struct SidebarView: View {
         let narrowed = model.filteredMissingCounts[entry.category.id]
         return SlotRow(
             term: .missingCategory(entry.category.id),
-            label: "Missing — no \(entry.category.name) tag",
+            label: SidebarTagSearch.missingLabel(for: entry.category),
             count: narrowed ?? unfiltered,
             unfilteredCount: narrowed == nil ? nil : unfiltered,
             italic: true)
@@ -615,14 +642,16 @@ struct SidebarView: View {
     private var statusSection: some View {
         VStack(alignment: .leading, spacing: 1) {
             SidebarSectionLabel("Status")
-            ForEach(StatusFlag.allCases, id: \.self) { flag in
-                SlotRow(
-                    term: .status(flag),
-                    label: flag.displayName,
-                    count: model.counts.byStatus[flag] ?? 0)
-            }
+            ForEach(StatusFlag.allCases, id: \.self) { statusFlagRow($0) }
         }
         .padding(.top, 11)
+    }
+
+    private func statusFlagRow(_ flag: StatusFlag) -> some View {
+        SlotRow(
+            term: .status(flag),
+            label: flag.displayName,
+            count: model.counts.byStatus[flag] ?? 0)
     }
 
     // MARK: - Legend

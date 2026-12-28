@@ -34,4 +34,38 @@ enum SidebarTagSearch {
         }
         return found
     }
+
+    /// The status flags a query finds, by the name the sidebar gives them.
+    static func statusMatches(
+        _ query: String, isSlotted: (StatusFlag) -> Bool
+    ) -> [StatusFlag] {
+        let query = TagSearchEntry.fold(query).trimmingCharacters(in: .whitespaces)
+        guard !query.isEmpty else { return [] }
+        return StatusFlag.allCases.filter {
+            isSlotted($0) || TagSearchEntry.fold($0.displayName).contains(query)
+        }
+    }
+
+    /// The categories whose "Missing" row a query finds: all of them for
+    /// "missing", one for its own name.
+    static func missingMatches(
+        _ query: String, in vocabulary: [CategoryTags], isSlotted: (UUID) -> Bool
+    ) -> [TagCategory] {
+        let query = TagSearchEntry.fold(query).trimmingCharacters(in: .whitespaces)
+        guard !query.isEmpty else { return [] }
+        return vocabulary.map(\.category).filter { category in
+            // From the start of the label, or anywhere in the category's
+            // name: matched anywhere in the label, "tag" or "n" would
+            // list a row for every category.
+            isSlotted(category.id)
+                || TagSearchEntry.fold(category.name).contains(query)
+                || TagSearchEntry.fold("Missing \(category.name)").hasPrefix(query)
+                || TagSearchEntry.fold(missingLabel(for: category)).hasPrefix(query)
+        }
+    }
+
+    /// The Missing row's name, here so what is searched is what is shown.
+    static func missingLabel(for category: TagCategory) -> String {
+        "Missing — no \(category.name) tag"
+    }
 }
