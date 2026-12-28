@@ -3,12 +3,12 @@ import SightsAndSoundsKit
 
 /// Identifies one auxiliary workspace window: a library plus which
 /// surface it shows. These were modal sheets — as windows they're
-/// draggable, resizable, and usable BESIDE the grid (reviewing
-/// duplicates while browsing is the concrete win).
+/// draggable, resizable, and usable BESIDE the grid.
 struct AuxWindowRequest: Codable, Hashable {
     enum Kind: String, Codable, CaseIterable {
         case categories
-        case review
+        case itemsToDelete
+        case playbackIssues
         case organise
         case maintenance
         case importMedia
@@ -28,15 +28,28 @@ struct AuxWindowRequest: Codable, Hashable {
         /// a new one says here which it is.
         var worksOnARemoteLibrary: Bool {
             switch self {
-            case .player, .categories, .watched, .bookmarkSearch, .review, .maintenance, .organise,
+            case .player, .categories, .watched, .bookmarkSearch, .itemsToDelete, .playbackIssues, .maintenance, .organise,
                  .operations, .tagAnalysis, .importMedia: true
             }
+        }
+
+        /// Review was one window holding both lists. macOS keeps the
+        /// windows that were open across an update, so one saved then
+        /// opens as the delete list, where it used to open.
+        init(from decoder: Decoder) throws {
+            let name = try decoder.singleValueContainer().decode(String.self)
+            guard let kind = name == "review" ? .itemsToDelete : Kind(rawValue: name) else {
+                throw DecodingError.dataCorrupted(.init(
+                    codingPath: decoder.codingPath, debugDescription: "unknown window kind \(name)"))
+            }
+            self = kind
         }
 
         var title: String {
             switch self {
             case .categories: "Tag Manager"
-            case .review: "Review"
+            case .itemsToDelete: "Items to Delete"
+            case .playbackIssues: "Items with Playback issues"
             case .organise: "Organise"
             case .maintenance: "Maintenance"
             case .importMedia: "Import"
@@ -164,7 +177,8 @@ struct AuxiliaryWindowView: View {
         } else {
             switch request.kind {
             case .categories: CategoryManagerView()
-            case .review: ReviewView()
+            case .itemsToDelete: ItemsToDeleteView()
+            case .playbackIssues: PlaybackIssuesView()
             case .organise: OrganiseView(scope: request.scopeItemIDs)
             case .maintenance: MaintenanceView(scope: request.scopeItemIDs)
             case .importMedia: ImportView(browse: model, initialSourceID: request.sourceID)

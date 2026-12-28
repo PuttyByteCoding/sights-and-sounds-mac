@@ -29,6 +29,31 @@ import Testing
                 "\(destination) is titled \(destination.title) but its window is \(kind.title)")
         }
     }
+
+    /// Review was one window with a switch between its lists. Each list
+    /// is a window of its own now, named for what is in it.
+    @Test func theReviewListsAreWindowsOfTheirOwn() {
+        #expect(Destination.itemsToDelete.title == "Items to Delete")
+        #expect(Destination.itemsToDelete.auxKind == .itemsToDelete)
+        #expect(Destination.playbackIssues.title == "Items with Playback issues")
+        #expect(Destination.playbackIssues.auxKind == .playbackIssues)
+    }
+
+    /// macOS keeps the windows that were open across an update. A Review
+    /// window saved by an older build opens as the delete list.
+    @Test func aSavedReviewWindowOpensAsTheDeleteList() throws {
+        let library = UUID()
+        let saved = Data(#"{"libraryID": "\#(library.uuidString)", "kind": "review", "itemIDs": []}"#.utf8)
+        let request = try JSONDecoder().decode(AuxWindowRequest.self, from: saved)
+        #expect(request.libraryID == library && request.kind == .itemsToDelete)
+        // Every kind still reads back as itself, and nonsense is refused.
+        for kind in AuxWindowRequest.Kind.allCases {
+            #expect(try JSONDecoder().decode(AuxWindowRequest.Kind.self, from: JSONEncoder().encode(kind)) == kind)
+        }
+        #expect(throws: DecodingError.self) {
+            _ = try JSONDecoder().decode(AuxWindowRequest.Kind.self, from: Data(#""nonsense""#.utf8))
+        }
+    }
 }
 
 /// The player's four flag buttons drew bare Unicode — ★ ⟳ ⚠ ⌫ — with no

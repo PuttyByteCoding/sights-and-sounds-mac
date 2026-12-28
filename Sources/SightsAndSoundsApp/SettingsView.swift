@@ -839,7 +839,7 @@ private struct LibraryImportSettingsPane: View {
 /// Repair recipes and the tools they call.
 ///
 /// Recipes are **data**: adding "untrunc for truncated MP4s" is a
-/// settings change rather than a release, and the Review window's issue
+/// settings change rather than a release, and the playback issues window's
 /// queue reads this list instead of carrying a switch over failure
 /// kinds. Tools are declared once and referenced by name, so a recipe
 /// whose binary is missing is flagged in place rather than silently
@@ -952,7 +952,7 @@ private struct RepairSettingsPane: View {
                     }
                     .padding(.vertical, 2)
                 }
-                Text("A recipe is offered by the Review window's issue queue in this order, cheapest first. Re-encoding recipes are shown last and never auto-selected.")
+                Text("A recipe is offered by Items with Playback issues in this order, cheapest first. Re-encoding recipes are shown last and never auto-selected.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)

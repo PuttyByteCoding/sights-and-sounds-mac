@@ -37,7 +37,7 @@ import Testing
             #expect(request.scopeItemIDs == model.visibleItems.map(\.id), "\(kind)")
         }
         // Other windows are about the library, not the listing.
-        #expect(model.auxRequest(.review).scopeItemIDs == nil)
+        #expect(model.auxRequest(.itemsToDelete).scopeItemIDs == nil)
 
         // The Window menu (⌥⌘4, ⌥⌘5) opens the same window the toolbar
         // does: it built a bare request, so Maintenance opened on the
