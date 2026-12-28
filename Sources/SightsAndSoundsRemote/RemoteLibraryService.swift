@@ -530,6 +530,11 @@ public final class RemoteLibraryService: LibraryService, @unchecked Sendable {
     public func moveItems(_ itemIDs: [UUID], toFolder path: String, sourceID: UUID) async throws -> FolderMoveOutcome {
         try await ask(.moveItems(itemIDs: itemIDs, folder: path, sourceID: sourceID))
     }
+    public func storageTests() async throws -> [StorageTest] { try await ask(.storageTests) }
+    public func setStorageTestNote(id: UUID, note: String) async throws {
+        try await tell(.setStorageTestNote(id: id, note: note))
+    }
+    public func deleteStorageTest(id: UUID) async throws { try await tell(.deleteStorageTest(id: id)) }
     public func revertMove(logID: UUID) async throws { try await tell(.revertMove(logID: logID)) }
     public func revertMoveSession(sessionID: UUID) async throws -> MoveRevertOutcome {
         try await ask(.revertMoveSession(sessionID: sessionID))

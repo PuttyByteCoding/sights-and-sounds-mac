@@ -241,6 +241,18 @@ final class StubLibraryService: LibraryService, @unchecked Sendable {
         try await run { try await base.backUp() }
     }
 
+    // MARK: StorageTesting
+
+    func storageTests() async throws -> [StorageTest] {
+        try await run { try await base.storageTests() }
+    }
+    func setStorageTestNote(id: UUID, note: String) async throws {
+        try await run { try await base.setStorageTestNote(id: id, note: note) }
+    }
+    func deleteStorageTest(id: UUID) async throws {
+        try await run { try await base.deleteStorageTest(id: id) }
+    }
+
     // MARK: OrganiseManaging
 
     func organisePlan(template: String, itemIDs: [UUID]) async throws -> [ReorganizePlanEntry] {

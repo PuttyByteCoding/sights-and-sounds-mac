@@ -130,6 +130,11 @@ public enum ServiceRequest: Codable, Equatable, Sendable {
     case createFolder(name: String, parent: String, sourceID: UUID)
     case moveItems(itemIDs: [UUID], folder: String, sourceID: UUID)
 
+    // StorageTesting
+    case storageTests
+    case setStorageTestNote(id: UUID, note: String)
+    case deleteStorageTest(id: UUID)
+
     // PropertiesManaging
     case libraryProperties
     case libraryInfo
@@ -191,7 +196,7 @@ public enum ServiceRequest: Codable, Equatable, Sendable {
              // queue started twice is a queue started: safe to ask again.
              .playbackIssueEvidence, .repairQueue, .maintenanceSnapshot, .previewWriteback,
              // Like the repair queue: asking may start it, and asking again is the same.
-             .organisePlan, .moveSessions, .jobQueue, .folderCounts, .itemsInFolder, .libraryProperties,
+             .organisePlan, .moveSessions, .jobQueue, .folderCounts, .itemsInFolder, .storageTests, .libraryProperties,
              .itemAnalysis, .metadataSweepState, .analysisRules, .ruleCovering, .dryRun, .dryRuns,
              .jsonSchemas, .existingTags, .job,
              // A scan lists a folder and a probe measures a file; neither writes.
@@ -227,6 +232,13 @@ extension ServiceRequest {
             // its source, as a scan lists them.
             guard relativePaths.allSatisfy(Self.isInsideASource) else {
                 return "That is not a file of one of the library's sources."
+            }
+            return nil
+        case .run(.storageTest(let payload), _):
+            // How much is written to the host's drive is not another
+            // Mac's to choose.
+            guard (1...StorageTestJob.fullSize).contains(payload.bytes), payload.kinds.count <= 2 else {
+                return "That is not a storage test this app makes."
             }
             return nil
         case .probeFile(_, let relativePath):
@@ -508,6 +520,15 @@ extension ServiceRequest {
             return try json(await service.createFolder(named: name, in: parent, sourceID: sourceID))
         case .moveItems(let itemIDs, let folder, let sourceID):
             return try json(await service.moveItems(itemIDs, toFolder: folder, sourceID: sourceID))
+
+        case .storageTests:
+            return try json(await service.storageTests())
+        case .setStorageTestNote(let id, let note):
+            try await service.setStorageTestNote(id: id, note: note)
+            return nothing
+        case .deleteStorageTest(let id):
+            try await service.deleteStorageTest(id: id)
+            return nothing
 
         case .libraryProperties:
             return try json(await service.libraryProperties())

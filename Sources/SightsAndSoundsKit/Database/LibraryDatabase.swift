@@ -1119,6 +1119,22 @@ public final class LibraryDatabase: Sendable {
             }
         }
 
+        // Storage Speed's history. No foreign key: what a server managed
+        // last spring is worth keeping after its source is gone.
+        migrator.registerMigration("storageTests") { db in
+            try db.create(table: "storageTest") { t in
+                t.primaryKey("id", .text)
+                t.column("sourceID", .text).notNull()
+                t.column("sourceName", .text).notNull()
+                t.column("kind", .text).notNull()
+                t.column("testedAt", .datetime).notNull()
+                t.column("bytes", .integer).notNull()
+                t.column("seconds", .double).notNull()
+                t.column("firstByteSeconds", .double).notNull()
+                t.column("note", .text).notNull().defaults(to: "")
+            }
+        }
+
         return migrator
     }
 

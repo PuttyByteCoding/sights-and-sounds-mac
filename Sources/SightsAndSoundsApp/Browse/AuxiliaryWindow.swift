@@ -11,6 +11,7 @@ struct AuxWindowRequest: Codable, Hashable {
         case playbackIssues
         case organise
         case maintenance
+        case storageSpeed
         case importMedia
         case operations
         case watched
@@ -29,6 +30,7 @@ struct AuxWindowRequest: Codable, Hashable {
         var worksOnARemoteLibrary: Bool {
             switch self {
             case .player, .categories, .watched, .bookmarkSearch, .itemsToDelete, .playbackIssues, .maintenance, .organise,
+                 .storageSpeed,
                  .operations, .tagAnalysis, .importMedia: true
             }
         }
@@ -52,6 +54,7 @@ struct AuxWindowRequest: Codable, Hashable {
             case .playbackIssues: "Items with Playback issues"
             case .organise: "Organise"
             case .maintenance: "Maintenance"
+            case .storageSpeed: "Storage Speed"
             case .importMedia: "Import"
             case .operations: "Operations"
             case .watched: "History"
@@ -181,6 +184,7 @@ struct AuxiliaryWindowView: View {
             case .playbackIssues: PlaybackIssuesView()
             case .organise: OrganiseView(browse: model, scope: request.scopeItemIDs)
             case .maintenance: MaintenanceView(scope: request.scopeItemIDs)
+            case .storageSpeed: StorageSpeedView(browse: model)
             case .importMedia: ImportView(browse: model, initialSourceID: request.sourceID)
             case .operations: OperationsView(itemIDs: request.itemIDs)
             case .watched: WatchedView()

@@ -106,6 +106,8 @@ extension LocalLibraryService {
         case .importFiles(let sourceID, let relativePaths, let staging):
             try await ImportJob.enqueue(
                 on: runner, sourceID: sourceID, relativePaths: relativePaths, staging: staging)
+        case .storageTest(let payload):
+            try await StorageTestJob.enqueue(on: runner, payload)
         }
     }
 }

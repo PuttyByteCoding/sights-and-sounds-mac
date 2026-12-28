@@ -67,6 +67,8 @@ public enum JobRequest: Codable, Equatable, Sendable {
     /// Bring these files of a source into the library, giving each what
     /// was staged for them.
     case importFiles(sourceID: UUID, relativePaths: [String], staging: ImportStaging?)
+    /// Time a source's storage.
+    case storageTest(StorageTestJob.Payload)
 
     /// A sweep of the whole library. It is a signal rather than a
     /// command: one at most is ever pending, and asking again while one

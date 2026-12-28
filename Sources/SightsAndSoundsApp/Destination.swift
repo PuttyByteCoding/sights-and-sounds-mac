@@ -21,6 +21,7 @@ enum Destination: CaseIterable {
     case playbackIssues
     case organise
     case maintenance
+    case storageSpeed
     case tagAnalysis
     case history
     case libraryProperties
@@ -38,6 +39,7 @@ enum Destination: CaseIterable {
         case .playbackIssues: .playbackIssues
         case .organise: .organise
         case .maintenance: .maintenance
+        case .storageSpeed: .storageSpeed
         case .tagAnalysis: .tagAnalysis
         case .history: .watched
         case .libraryProperties, .backgroundTasks, .log: nil
@@ -55,6 +57,7 @@ enum Destination: CaseIterable {
         case .playbackIssues: "Items with Playback issues"
         case .organise: "Organise"
         case .maintenance: "Maintenance"
+        case .storageSpeed: "Storage Speed"
         case .tagAnalysis: "Tag Analysis"
         case .history: "History"
         case .libraryProperties: "Library Properties"
@@ -71,6 +74,7 @@ enum Destination: CaseIterable {
         case .playbackIssues: "play.slash"
         case .organise: "folder.badge.gearshape"
         case .maintenance: "wrench.and.screwdriver"
+        case .storageSpeed: "speedometer"
         case .tagAnalysis: "sparkle.magnifyingglass"
         case .history: "clock.arrow.circlepath"
         case .libraryProperties: "info.circle"

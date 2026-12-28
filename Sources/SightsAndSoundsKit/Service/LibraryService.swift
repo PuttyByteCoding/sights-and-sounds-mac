@@ -16,7 +16,7 @@ import Foundation
 public protocol LibraryService: BrowseReading, BrowseListing, BrowseWriting, JobRequesting, PlayerReading,
     PlayerWriting, TagManaging, VocabularyManaging, SupportingReading, ReviewManaging, MaintenanceManaging,
     OrganiseManaging, PropertiesManaging, AnalysisManaging, ImportManaging,
-    QueueManaging
+    QueueManaging, StorageTesting
 {
     /// Whether the library's files are on this Mac. When they are, a
     /// source's folder and an item's path name a file the Finder can be
