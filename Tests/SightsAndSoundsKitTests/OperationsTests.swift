@@ -197,9 +197,8 @@ import Testing
         #expect(abs((probe.durationSeconds ?? 0) - (updated.durationSeconds ?? 0)) < 2.0)
     }
 
-    /// A replaced file is new bytes. Keeping the old hash told the
-    /// duplicate sweep the changed file was still byte-identical to its
-    /// old twin — the pair offered for deletion at full confidence.
+    /// A replaced file is new bytes. Keeping the old hash says the
+    /// changed file is still byte-identical to its old twin.
     private func stampOldHash(_ f: OpsFixture) async throws {
         try await f.library.writer.write { db in
             try db.execute(
@@ -208,31 +207,9 @@ import Testing
             try ContentHashFailure(mediaItemID: f.parent.id, message: "an earlier timeout").insert(db)
             // Swept: its embedded metadata was read off the old bytes.
             try MetadataSweepState(mediaItemID: f.parent.id, failureMessage: nil).insert(db)
-            // And paired, unreviewed, with a byte-identical twin.
-            let twin = MediaItem(
-                sourceID: f.parent.sourceID, kind: .video, relativePath: "shows/twin.mp4",
-                fileSize: 1, contentHash: "old-bytes", needsReview: false)
-            try twin.insert(db)
-            try DuplicateCandidate(itemA: f.parent.id, itemB: twin.id, source: .contentHash, confidence: 1).insert(db)
-            // Pairs that must survive: one somebody answered (it blocks
-            // re-flagging for good), and one matched by sound, which a
-            // change of bytes keeps.
-            let answered = MediaItem(
-                sourceID: f.parent.sourceID, kind: .video, relativePath: "shows/answered.mp4",
-                fileSize: 1, contentHash: "old-bytes", needsReview: false)
-            let soundAlike = MediaItem(
-                sourceID: f.parent.sourceID, kind: .video, relativePath: "shows/sound-alike.mp4",
-                fileSize: 1, needsReview: false)
-            try answered.insert(db)
-            try soundAlike.insert(db)
-            var rejected = DuplicateCandidate(itemA: f.parent.id, itemB: answered.id, source: .contentHash, confidence: 1)
-            rejected.status = .rejected
-            try rejected.insert(db)
-            try DuplicateCandidate(itemA: f.parent.id, itemB: soundAlike.id, source: .fingerprint, confidence: 0.9).insert(db)
         }
-        // Failed to fingerprint and to thumbnail — the old bytes did.
+        // Failed to thumbnail — the old bytes did.
         try await f.library.writer.write { db in
-            try FingerprintFailure(mediaItemID: f.parent.id, message: "fpcalc could not decode").insert(db)
             try ThumbnailState(mediaItemID: f.parent.id, generated: false, failureMessage: "no frame").upsert(db)
         }
         // Examined: Media Signal read the old file's declarations and timing.
@@ -247,31 +224,22 @@ import Testing
             failure: "the old container's timestamps could not be read")
     }
 
-    private func hashState(_ f: OpsFixture) async throws -> (hash: String?, failures: Int, swept: Bool, twinPairs: Int, kept: Int, signalRows: Int, failureMarks: Int) {
+    private func hashState(_ f: OpsFixture) async throws -> (hash: String?, failures: Int, swept: Bool, signalRows: Int, failureMarks: Int) {
         try await f.library.writer.read { db in
             let item = try MediaItem.fetchOne(db, key: f.parent.id)!
             let failures = try ContentHashFailure
                 .filter(sql: "mediaItemID = ?", arguments: [f.parent.id]).fetchCount(db)
             let swept = try MetadataSweepState.fetchOne(db, key: f.parent.id) != nil
-            let twinPairs = try DuplicateCandidate
-                .filter(sql: "status = 'pending' AND source = 'contentHash' AND (itemAID = ? OR itemBID = ?)",
-                        arguments: [f.parent.id, f.parent.id])
-                .fetchCount(db)
-            let kept = try DuplicateCandidate
-                .filter(sql: "(status <> 'pending' OR source <> 'contentHash') AND (itemAID = ? OR itemBID = ?)",
-                        arguments: [f.parent.id, f.parent.id])
-                .fetchCount(db)
             var signalRows = 0
             for table in ["mediaSignalStage", "mediaSignalDeclared", "mediaSignalMeasurement"] {
                 signalRows += try Int.fetchOne(
                     db, sql: "SELECT COUNT(*) FROM \(table) WHERE mediaItemID = ?", arguments: [f.parent.id]) ?? 0
             }
-            let failureMarks = try FingerprintFailure.filter(key: f.parent.id).fetchCount(db)
-                + ThumbnailState.filter(sql: "mediaItemID = ? AND failureMessage IS NOT NULL", arguments: [f.parent.id]).fetchCount(db)
+            let failureMarks = try ThumbnailState.filter(sql: "mediaItemID = ? AND failureMessage IS NOT NULL", arguments: [f.parent.id]).fetchCount(db)
             let signalFailures = try Int.fetchOne(
                 db, sql: "SELECT COUNT(*) FROM mediaSignalStage WHERE mediaItemID = ? AND failureMessage IS NOT NULL",
                 arguments: [f.parent.id]) ?? 0
-            return (item.contentHash, failures, swept, twinPairs, kept, signalRows, failureMarks + signalFailures)
+            return (item.contentHash, failures, swept, signalRows, failureMarks + signalFailures)
         }
     }
 
@@ -288,8 +256,6 @@ import Testing
         #expect(state.hash == nil)
         #expect(state.failures == 0)
         #expect(!state.swept, "the metadata read off the old bytes still counts as swept")
-        #expect(state.twinPairs == 0, "still offered as byte-identical to its old twin")
-        #expect(state.kept == 2, "an answered pair or a sound-matched pair was dropped too")
         // Optimize rebuilds the container too (a passthrough export to a
         // new MP4: new brand, sample table, edit lists), and frame timing
         // is read off the container.
@@ -331,8 +297,6 @@ import Testing
         #expect(state.hash == nil)
         #expect(state.failures == 0)
         #expect(!state.swept, "the metadata read off the old bytes still counts as swept")
-        #expect(state.twinPairs == 0, "still offered as byte-identical to its old twin")
-        #expect(state.kept == 2, "an answered pair or a sound-matched pair was dropped too")
         #expect(state.signalRows == 0, "Media Signal still describes the old file")
         #expect(state.failureMarks == 0, "the old file's fingerprint or thumbnail failure still blocks the new one")
     }
@@ -366,8 +330,6 @@ import Testing
         #expect(state.hash == nil)
         #expect(state.failures == 0)
         #expect(!state.swept, "the metadata read off the old bytes still counts as swept")
-        #expect(state.twinPairs == 0, "still offered as byte-identical to its old twin")
-        #expect(state.kept == 2, "an answered pair or a sound-matched pair was dropped too")
         #expect(state.signalRows == 0, "Media Signal still describes the old file")
         #expect(state.failureMarks == 0, "the old file's fingerprint or thumbnail failure still blocks the new one")
     }

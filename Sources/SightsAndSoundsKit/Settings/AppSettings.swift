@@ -465,8 +465,6 @@ public struct GridSettings: Codable, Equatable, Sendable {
             }
     }
 
-    public var needsDuplicateData: Bool { activeView.contains(.duplicate) }
-
     private enum CodingKeys: String, CodingKey {
         case thumbnailSize, fitToAspect, views, activeViewID
     }
@@ -474,11 +472,11 @@ public struct GridSettings: Codable, Equatable, Sendable {
     /// Both older shapes of this section, read but never written.
     private enum LegacyKeys: String, CodingKey {
         case showsFileName, showsPath, showsTags, showsMissingCategories
-        case showsImportDate, showsViewCount, showsDeleted, showsDuplicate
+        case showsImportDate, showsViewCount, showsDeleted
         case showsClip, showsDuration, showsFileSize, showsFavorite
         case showsDimensions, showsReviewed
         case fileName, path, tags, missingCategories, importDate, viewCount
-        case deleted, duplicate, clip, duration, fileSize, favorite
+        case deleted, clip, duration, fileSize, favorite
         case dimensions, reviewed
     }
 
@@ -524,7 +522,6 @@ public struct GridSettings: Codable, Equatable, Sendable {
             (.importDate, .showsImportDate, .importDate),
             (.viewCount, .showsViewCount, .viewCount),
             (.deleted, .showsDeleted, .markedForDeletion),
-            (.duplicate, .showsDuplicate, .duplicate),
             (.clip, .showsClip, .clip),
             (.duration, .showsDuration, .duration),
             (.fileSize, .showsFileSize, .fileSize),

@@ -411,7 +411,7 @@ import Testing
         #expect(try app.settingsService(for: ref.id) as AnyObject === open)
         #expect(try await app.settingsService(for: ref.id).libraryInfo()?.name == "Concerts")
         // The other Mac's queue is paused, and has one sweep waiting.
-        try await other.service.startSweep(.contentHash, after: .nothing)
+        try await other.service.startSweep(.metadata, after: .nothing)
 
         let lane = try #require(await BackgroundTasksView.lanes(of: app).first { $0.id == ref.id })
         #expect(lane.name == "Concerts — The Den Mac")

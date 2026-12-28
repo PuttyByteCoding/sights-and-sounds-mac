@@ -6,7 +6,7 @@ import Testing
 @testable import SightsAndSoundsApp
 
 /// A refresh loads several parts in one go. They shared one `do`, so a
-/// throw in any of them — the saved filters, the duplicate count — skipped
+/// throw in any of them — the saved filters, say — skipped
 /// applying all of them, left the listing unloaded, and replaced the grid
 /// with "Query Failed" for something that was not the listing. Each part
 /// now fails on its own and says so on the error line.

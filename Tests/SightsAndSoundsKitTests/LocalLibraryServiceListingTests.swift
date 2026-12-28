@@ -7,7 +7,7 @@ import Testing
 /// The Browse grid's listing, asked of the service: the items, and with
 /// them everything that describes the same moment — the faceted counts,
 /// what the tiles' menus need, and (only when the tiles show them) each
-/// item's tag pills and whether it is in a pending duplicate pair.
+/// item's tag pills.
 @Suite struct LocalLibraryServiceListingTests {
     struct Fixture {
         let library: LibraryDatabase
@@ -35,7 +35,6 @@ import Testing
                 for category in [venue, band] { try category.insert(db) }
                 for tag in [hall, zed, alpha] { try tag.insert(db) }
                 for item in [a, b, c] { try item.insert(db) }
-                try DuplicateCandidate(itemA: a.id, itemB: b.id, source: .contentHash).insert(db)
             }
             try library.assignTag(hall.id, to: [a.id])
             try library.assignTag(zed.id, to: [a.id])
@@ -47,10 +46,10 @@ import Testing
             service = LocalLibraryService(library: library, runner: JobRunner(library: library))
         }
 
-        func request(tags: Bool = false, duplicates: Bool = false) -> ListingRequest {
+        func request(tags: Bool = false) -> ListingRequest {
             ListingRequest(
                 filter: MediaFilter(), kinds: .video, ordering: .relativePath,
-                includesTagData: tags, includesDuplicateData: duplicates, snapshotsPerItem: 10)
+                includesTagData: tags, snapshotsPerItem: 10)
         }
     }
 
@@ -87,17 +86,15 @@ import Testing
         #expect(answer.missingCategories[f.c.id] == ["Band", "Venue"])
     }
 
-    @Test func tagAndDuplicateDataAreLeftOutUnlessAskedFor() async throws {
+    @Test func tagDataIsLeftOutUnlessAskedFor() async throws {
         let f = try await Fixture()
         let bare = try await f.service.listing(f.request())
-        #expect(bare.tags.isEmpty && bare.missingCategories.isEmpty && bare.duplicateIDs.isEmpty)
-        let full = try await f.service.listing(f.request(tags: true, duplicates: true))
-        #expect(full.duplicateIDs == [f.a.id, f.b.id])
+        #expect(bare.tags.isEmpty && bare.missingCategories.isEmpty)
     }
 
     @Test func theAnswerSurvivesEncodingAndDecoding() async throws {
         let f = try await Fixture()
-        let answer = try await f.service.listing(f.request(tags: true, duplicates: true))
+        let answer = try await f.service.listing(f.request(tags: true))
         let decoded = try JSONDecoder().decode(
             BrowseListingAnswer.self, from: JSONEncoder().encode(answer))
         #expect(decoded == answer)

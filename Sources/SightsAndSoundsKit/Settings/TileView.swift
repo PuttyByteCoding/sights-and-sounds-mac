@@ -97,7 +97,6 @@ public enum TileValue: Hashable, Sendable {
     case playbackIssue
     case markedForDeletion
     case clip
-    case duplicate
     /// Categories this item has no tag in yet.
     case missingTags
     /// Every tag, in category order.
@@ -134,7 +133,6 @@ extension TileValue: RawRepresentable {
         case .playbackIssue: "playbackIssue"
         case .markedForDeletion: "markedForDeletion"
         case .clip: "clip"
-        case .duplicate: "duplicate"
         case .missingTags: "missingTags"
         case .tags: "tags"
         case .tagsIn(let id): "tags:\(id.uuidString)"
@@ -154,7 +152,7 @@ extension TileValue: RawRepresentable {
             "viewCount": .viewCount, "favorite": .favorite, "offline": .offline,
             "needsReview": .needsReview, "playbackIssue": .playbackIssue,
             "markedForDeletion": .markedForDeletion, "clip": .clip,
-            "duplicate": .duplicate, "missingTags": .missingTags, "tags": .tags,
+            "missingTags": .missingTags, "tags": .tags,
         ]
         guard let value = simple[rawValue] else { return nil }
         self = value

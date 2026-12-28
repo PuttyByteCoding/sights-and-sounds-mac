@@ -15,21 +15,17 @@ public struct ListingRequest: Codable, Equatable, Sendable {
     /// Each item's tag pills and the categories it has no tag from: read
     /// only when the tiles show them, since it reads every tag link.
     public var includesTagData: Bool
-    /// Which items are in a pending duplicate pair: read only when the
-    /// tiles badge it.
-    public var includesDuplicateData: Bool
     /// How many recent snapshots per item the tile menus offer.
     public var snapshotsPerItem: Int
 
     public init(
         filter: MediaFilter, kinds: MediaKinds, ordering: MediaOrdering,
-        includesTagData: Bool, includesDuplicateData: Bool, snapshotsPerItem: Int
+        includesTagData: Bool, snapshotsPerItem: Int
     ) {
         self.filter = filter
         self.kinds = kinds
         self.ordering = ordering
         self.includesTagData = includesTagData
-        self.includesDuplicateData = includesDuplicateData
         self.snapshotsPerItem = snapshotsPerItem
     }
 }
@@ -42,8 +38,6 @@ public struct BrowseListingAnswer: Codable, Equatable, Sendable {
     /// By item: the names of the browse categories it carries no tag
     /// from. Empty unless tag data was asked for.
     public var missingCategories: [UUID: [String]]
-    /// Empty unless asked for.
-    public var duplicateIDs: Set<UUID>
     /// Per tag, under the filter: "if I added this, how many would
     /// survive".
     public var filteredTagCounts: [UUID: Int]
@@ -55,13 +49,12 @@ public struct BrowseListingAnswer: Codable, Equatable, Sendable {
 
     public init(
         items: [MediaItem], tags: [UUID: [TagPill]] = [:], missingCategories: [UUID: [String]] = [:],
-        duplicateIDs: Set<UUID> = [], filteredTagCounts: [UUID: Int], filteredMissingCounts: [UUID: Int],
+        filteredTagCounts: [UUID: Int], filteredMissingCounts: [UUID: Int],
         menuFacts: TileMenuFacts
     ) {
         self.items = items
         self.tags = tags
         self.missingCategories = missingCategories
-        self.duplicateIDs = duplicateIDs
         self.filteredTagCounts = filteredTagCounts
         self.filteredMissingCounts = filteredMissingCounts
         self.menuFacts = menuFacts

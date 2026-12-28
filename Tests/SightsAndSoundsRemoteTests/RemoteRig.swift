@@ -72,7 +72,6 @@ final class RemoteRig: @unchecked Sendable {
             for row in [alpha, beta, y1995, y1996] { try row.insert(db) }
             try SightsAndSoundsKit.Tag(tagCategoryID: hidden.id, name: "Secret").insert(db)
             for row in [a, b, unmounted] { try row.insert(db) }
-            try DuplicateCandidate(itemA: a.id, itemB: b.id, source: .contentHash).insert(db)
             try db.execute(
                 sql: "INSERT INTO ocrTextLine (id, mediaItemID, timeSeconds, text) VALUES (?, ?, ?, ?)",
                 arguments: [UUID(), a.id, 3.0, "a line of text"])

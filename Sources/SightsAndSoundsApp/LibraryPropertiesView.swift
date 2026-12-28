@@ -141,24 +141,14 @@ struct LibraryPropertiesView: View {
             // churning." Reported from the same sources the jobs use to
             // decide work, never re-derived differently.
             section("Coverage") {
-                coverage("Content hashes", snapshot.hashed, of: snapshot.hashable)
+                if snapshot.info?.usesMD5 == true {
+                    coverage("Content hashes (MD5)", snapshot.hashed, of: snapshot.hashable)
+                }
                 coverage(
                     "Thumbnails on disk", snapshot.thumbnailsOnDisk, of: snapshot.hashable,
                     note: snapshot.thumbnailFailures > 0
                         ? "\(snapshot.thumbnailFailures) failed" : nil)
-                coverage("Audio fingerprints", snapshot.fingerprints, of: snapshot.audioCount)
                 coverage("Items with scanned text", snapshot.ocrItems, of: snapshot.videoCount)
-                row(
-                    "Pending duplicate pairs", value: "\(snapshot.pendingDuplicates)",
-                    mono: true, tint: Theme.Status.mauve
-                ) {
-                    Button("Review") {
-                        openWindow(
-                            id: "aux",
-                            value: AuxWindowRequest(libraryID: libraryID, kind: .review))
-                    }
-                    .buttonStyle(SecondaryButtonStyle(compact: true))
-                }
                 Text("All of it recomputes from disk. A gap here is work the background jobs have not reached yet, not damage.")
                     .font(Theme.ui(10.5))
                     .foregroundStyle(Theme.Text.meta)

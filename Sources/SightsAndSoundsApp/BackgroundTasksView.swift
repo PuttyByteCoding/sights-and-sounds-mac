@@ -729,13 +729,17 @@ private struct JobInspector: View {
         switch action {
         case .cancel: job.state == .running || job.state == .queued
         case .runNext: job.state == .queued
-        case .retry, .copyError: job.state == .failed || job.state == .cancelled
-        case .runAgain: job.state == .succeeded
+        case .copyError: job.state == .failed || job.state == .cancelled
+        case .retry: (job.state == .failed || job.state == .cancelled) && JobCatalog.knows(job.kind)
+        case .runAgain: job.state == .succeeded && JobCatalog.knows(job.kind)
         }
     }
 
     private func requirement(for action: JobAction) -> String {
-        switch action {
+        if action == .retry || action == .runAgain, !JobCatalog.knows(job.kind) {
+            return "The app no longer does this kind of job"
+        }
+        return switch action {
         case .cancel: "Only a running or queued job can be cancelled"
         case .runNext: "Only a queued job can be run next"
         case .retry: "Only a failed or cancelled job can be retried"
@@ -800,9 +804,6 @@ enum JobNames {
         case ImportJob.kind: "Import"
         case ContentHashJob.kind: "Content hashing"
         case ThumbnailBatchJob.kind: "Thumbnail generation"
-        case HashDuplicateSweepJob.kind: "Duplicate check (hashes)"
-        case FingerprintCaptureJob.kind: "Audio fingerprinting"
-        case FingerprintMatchSweepJob.kind: "Duplicate check (fingerprints)"
         case ClipExportJob.kind: "Clip export"
         case RemuxJob.kind: "Remux"
         case EncodeJob.kind: "Encode"
@@ -813,6 +814,9 @@ enum JobNames {
         case WritebackJob.kind: "Tag write-back"
         case RestoreTagsJob.kind: "Tag restore"
         case ValidationJob.kind: "Validation"
+        // Kinds the app no longer has, still in a library's history.
+        case "duplicates.hashSweep", "duplicates.fingerprintSweep": "Duplicate check (removed)"
+        case "fingerprints.capture": "Audio fingerprinting (removed)"
         default: kind
         }
     }
@@ -820,13 +824,12 @@ enum JobNames {
     /// The family a kind belongs to, from the prefix every `Job.kind`
     /// carries. Anything not named is an operation — the edits to media
     /// are the family that grows. The prefixes are the kinds' real ones:
-    /// `hash`, `thumbnail` and `fingerprint` used to be listed here and
-    /// never matched `contentHash.sweep`, `thumbnails.sweep` or
-    /// `fingerprints.capture`, so those drew as operations.
+    /// `hash` and `thumbnail` used to be listed here and never matched
+    /// `contentHash.sweep` or `thumbnails.sweep`, so those drew as
+    /// operations.
     static func family(_ kind: String) -> Theme.JobFamily {
         switch kind.split(separator: ".").first.map(String.init) ?? "" {
         case "import", "contentHash", "thumbnails", "mediaSignal", "tagAnalysis": .ingest
-        case "duplicates", "fingerprints": .duplicates
         case "writeback": .writeback
         case "validation": .validation
         default: .operations

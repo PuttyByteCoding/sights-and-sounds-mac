@@ -148,7 +148,7 @@ struct AuxiliaryWindowView: View {
 
     @ViewBuilder
     private func content(_ model: BrowseModel) -> some View {
-        // Play from an auxiliary window (Duplicates' compare pane) plays
+        // Play from an auxiliary window (History, say) plays
         // right here — same in-place pattern as the library window.
         if let playing = model.playerRequest {
             PlayerView(request: playing) {

@@ -9,11 +9,14 @@ import Foundation
 public enum JobCatalog {
     public static let all: [any Job.Type] = [
         ImportJob.self, ContentHashJob.self, ThumbnailBatchJob.self,
-        HashDuplicateSweepJob.self, FingerprintCaptureJob.self,
-        FingerprintMatchSweepJob.self, ClipExportJob.self, RemuxJob.self,
+        ClipExportJob.self, RemuxJob.self,
         EncodeJob.self, BlockRemovalJob.self, OcrJob.self, JoinJob.self,
         ReorganizeJob.self, WritebackJob.self, RestoreTagsJob.self, RemoveFromLibraryJob.self,
         ValidationJob.self, MetadataSweepJob.self, MediaSignalJob.self,
         RepairJob.self,
     ]
+
+    /// Whether a job of this kind can still run. A library's history
+    /// can hold kinds the app no longer has.
+    public static func knows(_ kind: String) -> Bool { all.contains { $0.kind == kind } }
 }

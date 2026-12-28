@@ -16,7 +16,6 @@ import Testing
         #expect(BrowseRefresh.parts(for: [.vocabulary]) == [.vocabulary, .counts, .listing])
         #expect(BrowseRefresh.parts(for: [.sources]) == [.sources, .counts, .savedFilterCounts, .listing])
         #expect(BrowseRefresh.parts(for: [.savedFilters]) == [.savedFilters, .savedFilterCounts])
-        #expect(BrowseRefresh.parts(for: [.duplicates]) == [.duplicates, .listing])
         // Blocks and snapshots only feed the tile menu: no listing query.
         #expect(BrowseRefresh.parts(for: [.itemDetails]) == [.menuFacts])
         #expect(BrowseRefresh.parts(for: []) == [])

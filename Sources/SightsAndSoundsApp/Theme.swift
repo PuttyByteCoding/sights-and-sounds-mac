@@ -152,7 +152,7 @@ enum Theme {
         /// Offline, warning, skipped.
         static let orange = Color(hex: 0xD9924A)
         static let orangeMuted = Color(hex: 0xC9884A)
-        /// Duplicates.
+        /// Text read off the screen, and tag writes.
         static let mauve = Color(hex: 0xC58BB8)
 
         /// A destructive confirm button — the only place red fills.
@@ -178,7 +178,7 @@ enum Theme {
 
     // MARK: - Job families
 
-    /// The five families a background job belongs to, each with the hue
+    /// The four families a background job belongs to, each with the hue
     /// the tasks window draws it in. Colour says family; the state pill
     /// says status — two encodings of two facts, never two of one.
     ///
@@ -189,8 +189,6 @@ enum Theme {
         /// Import, content hashing, thumbnails — getting files in and
         /// described.
         case ingest
-        /// Duplicate sweeps and the fingerprints they match on.
-        case duplicates
         /// Edits to the media itself — export, remux, encode, block
         /// removal, OCR, join, reorganise.
         case operations
@@ -202,7 +200,6 @@ enum Theme {
         var color: Color {
             switch self {
             case .ingest: Color(hex: 0x6FBFB0)
-            case .duplicates: Color(hex: 0xC58BB8)
             case .operations: Color(hex: 0x8B93E8)
             case .writeback: Color(hex: 0xE9A23B)
             case .validation: Color(hex: 0x9DBF7F)

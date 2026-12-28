@@ -244,7 +244,7 @@ public final class RemoteLibraryService: LibraryService, @unchecked Sendable {
     public func sidebarCounts(kinds: MediaKinds) async throws -> SidebarCounts {
         try await ask(.sidebarCounts(kinds: kinds))
     }
-    public func pendingDuplicateCount() async throws -> Int { try await ask(.pendingDuplicateCount) }
+
     public func savedFilters() async throws -> [SavedFilter] { try await ask(.savedFilters) }
     public func savedFilterCounts(kinds: MediaKinds) async throws -> [UUID: Int] {
         try await ask(.savedFilterCounts(kinds: kinds))
@@ -485,21 +485,6 @@ public final class RemoteLibraryService: LibraryService, @unchecked Sendable {
     // MARK: ReviewManaging
 
     public func reviewLists() async throws -> ReviewLists { try await ask(.reviewLists) }
-    public func mergeableTags(keeperID: UUID, loserID: UUID) async throws -> [Tag] {
-        try await ask(.mergeableTags(keeperID: keeperID, loserID: loserID))
-    }
-    public func decideDuplicate(
-        keeperID: UUID, loserID: UUID, candidateID: UUID?, mergeTagIDs: Set<UUID>
-    ) async throws -> DecideOutcome {
-        try await ask(.decideDuplicate(
-            keeperID: keeperID, loserID: loserID, candidateID: candidateID, mergeTagIDs: mergeTagIDs))
-    }
-    public func rejectDuplicate(candidateID: UUID) async throws {
-        try await tell(.rejectDuplicate(candidateID: candidateID))
-    }
-    public func keepBothDuplicates(candidateID: UUID) async throws {
-        try await tell(.keepBothDuplicates(candidateID: candidateID))
-    }
     public func unsavedSegmentsOfMarked(itemIDs: [UUID]?) async throws -> [LibraryDatabase.UnsavedSegments] {
         try await ask(.unsavedSegmentsOfMarked(itemIDs: itemIDs))
     }
@@ -553,6 +538,7 @@ public final class RemoteLibraryService: LibraryService, @unchecked Sendable {
     public func setExtensionOverrides(video: [String]?, audio: [String]?) async throws {
         try await tell(.setExtensionOverrides(video: video, audio: audio))
     }
+    public func setUsesMD5(_ uses: Bool) async throws { try await tell(.setUsesMD5(uses: uses)) }
 
     // MARK: AnalysisManaging
 

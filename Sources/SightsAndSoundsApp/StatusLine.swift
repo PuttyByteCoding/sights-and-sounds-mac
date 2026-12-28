@@ -59,7 +59,7 @@ struct StatusLine: View {
 /// Whether a window has heard from the library yet.
 ///
 /// Review, Maintenance, Organise and Operations each drew their empty
-/// state ("No pending duplicates", "No Findings", "No Moves Yet", every
+/// state ("Nothing marked for deletion", "No Findings", "No Moves Yet", every
 /// operation "unavailable for this selection") until the first read
 /// returned — on a large library over a slow drive, a visible lie for a
 /// moment. The empty state is only an answer once there has been a read.

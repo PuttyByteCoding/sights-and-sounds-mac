@@ -24,7 +24,6 @@ import Testing
             #expect(try await remote.sidebarCounts(kinds: kinds) == local.sidebarCounts(kinds: kinds))
             #expect(try await remote.savedFilterCounts(kinds: kinds) == local.savedFilterCounts(kinds: kinds))
         }
-        #expect(try await remote.pendingDuplicateCount() == 1)
         #expect(try await remote.savedFilters() == local.savedFilters())
         #expect(try await remote.tileMenuFacts(snapshotsPerItem: 10) == local.tileMenuFacts(snapshotsPerItem: 10))
         #expect(try await remote.thumbnailQueueStatus() == nil)
@@ -34,13 +33,13 @@ import Testing
         for request in [
             ListingRequest(
                 filter: MediaFilter(), kinds: .video, ordering: .relativePath,
-                includesTagData: true, includesDuplicateData: true, snapshotsPerItem: 10),
+                includesTagData: true, snapshotsPerItem: 10),
             ListingRequest(
                 filter: filtered, kinds: .video, ordering: .fileSize(ascending: false),
-                includesTagData: false, includesDuplicateData: false, snapshotsPerItem: 3),
+                includesTagData: false, snapshotsPerItem: 3),
             ListingRequest(
                 filter: MediaFilter(), kinds: .all, ordering: .random(seed: 9),
-                includesTagData: true, includesDuplicateData: false, snapshotsPerItem: 0),
+                includesTagData: true, snapshotsPerItem: 0),
         ] {
             #expect(try await remote.listing(request) == local.listing(request))
         }
@@ -245,7 +244,7 @@ import Testing
             #expect(!words.isEmpty)
         }
         #expect(rig.remote.state == .connected, "a failed request is not a failed connection")
-        #expect(try await rig.remote.pendingDuplicateCount() == 1)
+        #expect(try await rig.remote.savedFilters().count == 1)
     }
 
     @Test(.timeLimit(.minutes(1)))
@@ -334,14 +333,14 @@ import Testing
     func aDeviceRevokedMidSessionIsCutOffAndNotLetBackIn() async throws {
         let rig = try await RemoteRig()
         defer { rig.tearDown() }
-        #expect(try await rig.remote.pendingDuplicateCount() == 1)
+        #expect(try await rig.remote.savedFilters().count == 1)
         #expect(rig.host.sessionCounts.devices == 1)
 
         rig.door.isOpen = false
         rig.host.closeSessions(of: rig.endpoint.deviceID)
 
         do {
-            _ = try await rig.remote.pendingDuplicateCount()
+            _ = try await rig.remote.savedFilters()
             Issue.record("a revoked device was answered")
         } catch let error as RemoteError {
             guard case .refused(let refusal) = error else {
@@ -360,14 +359,14 @@ import Testing
     func aDeviceRevokedIsRefusedOnAConnectionItAlreadyHas() async throws {
         let rig = try await RemoteRig()
         defer { rig.tearDown() }
-        #expect(try await rig.remote.pendingDuplicateCount() == 1)
+        #expect(try await rig.remote.savedFilters().count == 1)
         let open = rig.host.sessionCounts.connections
         #expect(open >= 1)
 
         rig.door.isOpen = false
 
         do {
-            _ = try await rig.remote.pendingDuplicateCount()
+            _ = try await rig.remote.savedFilters()
             Issue.record("a revoked device was answered on a connection it already had")
         } catch let error as RemoteError {
             guard case .refused(let refusal) = error else {
@@ -650,20 +649,10 @@ import Testing
         let remote = rig.remote, local = rig.local
 
         #expect(try await remote.reviewLists() == local.reviewLists())
-        let lists = try await remote.reviewLists()
-        let pair = try #require(lists.candidates.first)
-        #expect(Set(lists.candidateItems.keys) == [rig.a.id, rig.b.id])
-        // In two steps: as one expression, CI's compiler gave up on it.
-        let carried = try await remote.mergeableTags(keeperID: rig.b.id, loserID: rig.a.id)
-        let carriedIDs: Set<UUID> = Set(carried.map(\.id))
-        #expect(carriedIDs == [rig.alpha.id, rig.y1995.id])
         #expect(try await remote.playbackIssueEvidence(itemID: rig.a.id) == nil)
         #expect(try await remote.unsavedSegmentsOfMarked(itemIDs: nil).isEmpty)
         // The rig's runner is paused, and the answer says so.
         #expect(try await remote.repairQueue(startingQueue: true) == RepairQueue(pending: [], isPaused: true))
-
-        try await remote.keepBothDuplicates(candidateID: pair.id)
-        #expect(try await local.reviewLists().candidates.isEmpty)
 
         // A purge naming nothing that is marked deletes nothing: the
         // request arrives, and the files are where they were.
@@ -783,9 +772,8 @@ import Testing
         let woken = try await rig.library.writer.read { db in
             try Int.fetchOne(db, sql: "SELECT COUNT(DISTINCT kind) FROM job WHERE state = 'queued'") ?? 0
         }
-        // Hashes, thumbnails, hash pairs and fingerprint capture: the
-        // fingerprint match runs only when started by hand.
-        #expect(woken == 4)
+        // Thumbnails alone: the library does not use MD5.
+        #expect(woken == 1)
 
         try await remote.enableExtension("xyz")
         let after = try await remote.importOverview()
@@ -828,19 +816,25 @@ import Testing
         defer { rig.tearDown() }
         let remote = rig.remote, local = rig.local
 
+        // Hashing is a sweep only where the library says so, and the
+        // host's library can be told from here.
+        #expect(try await remote.sweepStatuses()[.contentHash] == nil)
+        try await remote.setUsesMD5(true)
+        #expect(try rig.library.info()?.usesMD5 == true)
+        #expect(!ServiceRequest.setUsesMD5(uses: true).onlyReads)
         let statuses = try await remote.sweepStatuses()
         let directStatuses = try await local.sweepStatuses()
         #expect(statuses == directStatuses)
         #expect(statuses[.contentHash] != nil)
 
         try await remote.startSweep(.contentHash, after: .nothing)
-        try await remote.startSweep(.duplicates, after: .forgetFailures)
+        try await remote.startSweep(.metadata, after: .forgetFailures)
         let lane = try await remote.jobLane(limit: 40)
         let directLane = try await local.jobLane(limit: 40)
         #expect(lane == directLane)
         #expect(lane.isPaused == true)
         let queued = lane.jobs.map(\.kind).sorted()
-        #expect(queued == (SweepKind.contentHash.jobKinds + SweepKind.duplicates.jobKinds).sorted())
+        #expect(queued == (SweepKind.contentHash.jobKinds + SweepKind.metadata.jobKinds).sorted())
 
         let hash = try #require(lane.jobs.first { $0.kind == SweepKind.contentHash.jobKinds[0] })
         try await remote.moveJobToFront(id: hash.id)
@@ -852,7 +846,7 @@ import Testing
         let again = try await remote.jobLane(limit: 40)
         #expect(again.jobs.contains { $0.kind == hash.kind && $0.state == .queued })
 
-        let other = try #require(again.jobs.first { $0.kind == SweepKind.duplicates.jobKinds[0] })
+        let other = try #require(again.jobs.first { $0.kind == SweepKind.metadata.jobKinds[0] })
         try await remote.cancelJob(id: other.id)
         try await remote.clearFinishedJobs()
         let cleared = try await remote.jobLane(limit: 40)
@@ -1001,8 +995,7 @@ import Testing
 
     @Test func whichReviewRequestsAreAskedTwice() {
         for read in [
-            ServiceRequest.reviewLists, .mergeableTags(keeperID: UUID(), loserID: UUID()),
-            .unsavedSegmentsOfMarked(itemIDs: nil), .playbackIssueEvidence(itemID: UUID()),
+            ServiceRequest.reviewLists, .unsavedSegmentsOfMarked(itemIDs: nil), .playbackIssueEvidence(itemID: UUID()),
             .repairQueue(startingQueue: true),
         ] {
             #expect(read.onlyReads, "\(read)")
@@ -1010,9 +1003,7 @@ import Testing
         let recipe = RepairRecipe(
             name: "x", matchPattern: nil, tool: "x", argumentTemplate: [], estimate: "x")
         for write in [
-            ServiceRequest.decideDuplicate(keeperID: UUID(), loserID: UUID(), candidateID: nil, mergeTagIDs: []),
-            .rejectDuplicate(candidateID: UUID()), .keepBothDuplicates(candidateID: UUID()),
-            .purgeMarked(itemIDs: []), .queueRepair(itemID: UUID(), recipe: recipe),
+            ServiceRequest.purgeMarked(itemIDs: []), .queueRepair(itemID: UUID(), recipe: recipe),
         ] {
             #expect(!write.onlyReads, "\(write)")
         }
@@ -1070,7 +1061,7 @@ import Testing
     func aClosedServiceAsksNothingMoreAndItsChangeStreamEnds() async throws {
         let rig = try await RemoteRig()
         defer { rig.tearDown() }
-        #expect(try await rig.remote.pendingDuplicateCount() == 1)
+        #expect(try await rig.remote.savedFilters().count == 1)
         let ended = Ended()
         let listening = Task {
             for await _ in rig.remote.changes() {}
@@ -1084,7 +1075,7 @@ import Testing
         rig.remote.close()
 
         // With no pause at all.
-        await #expect(throws: RemoteError.self) { _ = try await rig.remote.pendingDuplicateCount() }
+        await #expect(throws: RemoteError.self) { _ = try await rig.remote.savedFilters() }
         await #expect(throws: RemoteError.self) { try await rig.remote.setFavorite([rig.a.id], true) }
         await #expect(throws: RemoteError.self) {
             _ = try await rig.remote.fileBytes(itemID: rig.a.id, offset: 0, length: 1)
@@ -1124,11 +1115,11 @@ import Testing
     func aReadWhoseConnectionTheHostClosedIsAskedAgain() async throws {
         let rig = try await RemoteRig()
         defer { rig.tearDown() }
-        #expect(try await rig.remote.pendingDuplicateCount() == 1)
+        #expect(try await rig.remote.savedFilters().count == 1)
 
         try await rig.listener.replaceKeys([rig.endpoint.key])
 
-        #expect(try await rig.remote.pendingDuplicateCount() == 1)
+        #expect(try await rig.remote.savedFilters().count == 1)
         #expect(rig.remote.state == .connected)
     }
 
@@ -1139,7 +1130,7 @@ import Testing
     func aWriteAfterTheHostClosedItsConnectionsLandsOnce() async throws {
         let rig = try await RemoteRig()
         defer { rig.tearDown() }
-        #expect(try await rig.remote.pendingDuplicateCount() == 1)
+        #expect(try await rig.remote.savedFilters().count == 1)
 
         try await rig.listener.replaceKeys([rig.endpoint.key])
 
@@ -1166,14 +1157,14 @@ import Testing
     func aHostThatHasGoneIsAnErrorAndSaysSoInTheState() async throws {
         let rig = try await RemoteRig()
         defer { rig.tearDown() }
-        #expect(try await rig.remote.pendingDuplicateCount() == 1)
+        #expect(try await rig.remote.savedFilters().count == 1)
         #expect(rig.remote.state == .connected)
 
         rig.host.stop()
         try await Task.sleep(for: .milliseconds(200))
 
         do {
-            _ = try await rig.remote.pendingDuplicateCount()
+            _ = try await rig.remote.savedFilters()
             Issue.record("a host that has stopped was heard from")
         } catch let error as RemoteError {
             guard case .unreachable = error else {
@@ -1270,7 +1261,7 @@ import Testing
         }
         let request = ListingRequest(
             filter: MediaFilter(), kinds: .video, ordering: .relativePath,
-            includesTagData: true, includesDuplicateData: true, snapshotsPerItem: 10)
+            includesTagData: true, snapshotsPerItem: 10)
         let direct = try await rig.local.listing(request)
         #expect(direct.items.count > 3_000)
         #expect(try await rig.remote.listing(request) == direct)
@@ -1301,7 +1292,7 @@ import Testing
         }
         let request = ListingRequest(
             filter: MediaFilter(), kinds: .video, ordering: .relativePath,
-            includesTagData: false, includesDuplicateData: false, snapshotsPerItem: 10)
+            includesTagData: false, snapshotsPerItem: 10)
         let clock = ContinuousClock()
 
         var direct: BrowseListingAnswer?

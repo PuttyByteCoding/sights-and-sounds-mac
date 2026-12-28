@@ -150,7 +150,6 @@ final class BrowseModel {
     private(set) var tagAliases: [UUID: [String]] = [:]
     private(set) var vocabulary: [CategoryTags] = []
     private(set) var sources: [Source] = []
-    private(set) var pendingDuplicateCount = 0
     /// Every sidebar count — per tag, per source, per empty category, per
     /// status flag — under the listing baseline (kinds, enabled sources,
     /// spent clips) but not under the active filter. One batch in
@@ -367,7 +366,7 @@ final class BrowseModel {
         let service = service, kinds = kinds
         Task.detached(priority: .userInitiated) { [weak self] in
             // Each part loads on its own. They shared one `do`: a throw
-            // in any of them (the saved filters, the duplicate count)
+            // in any of them (the saved filters, say)
             // skipped applying ALL of them, left the listing unloaded and
             // put "Query Failed" in place of the grid for something that
             // was not the listing. Now a part that fails keeps what is on
@@ -398,10 +397,6 @@ final class BrowseModel {
                     loaded.trees = sidebar.trees
                     loaded.counts = sidebar.counts
                 } catch { failures.append("counts: \(error)") }
-            }
-            if parts.contains(.duplicates) {
-                do { loaded.pendingDuplicates = try await service.pendingDuplicateCount() }
-                catch { failures.append("duplicates: \(error)") }
             }
             if parts.contains(.savedFilters) {
                 do { loaded.savedFilters = try await service.savedFilters() }
@@ -434,7 +429,6 @@ final class BrowseModel {
         var aliases: [UUID: [String]]?
         var trees: [UUID: [FolderNode]]?
         var counts: BrowseCounts?
-        var pendingDuplicates: Int?
         var savedFilters: [SavedFilter]?
         var hideBlockItemIDs: Set<UUID>?
         var snapshotRefs: [UUID: [SnapshotRef]]?
@@ -455,9 +449,6 @@ final class BrowseModel {
         if current(.counts), let counts = loaded.counts, let trees = loaded.trees {
             self.counts = counts
             self.folderTrees = trees
-        }
-        if current(.duplicates), let pending = loaded.pendingDuplicates {
-            self.pendingDuplicateCount = pending
         }
         if current(.savedFilters), let savedFilters = loaded.savedFilters {
             self.savedFilters = savedFilters
@@ -504,7 +495,6 @@ final class BrowseModel {
     /// needs them is enabled.
     private(set) var itemTags: [UUID: [TagPill]] = [:]
     private(set) var itemMissingCategories: [UUID: [String]] = [:]
-    private(set) var duplicateFlaggedIDs: Set<UUID> = []
 
     /// Per-tag counts under the ACTIVE filter — "if I added this, how
     /// many would survive". Empty while nothing is filtered, in which
@@ -533,8 +523,7 @@ final class BrowseModel {
             sourceName: source(for: item)?.name,
             tags: tags,
             tagCounts: Dictionary(tags.map { ($0.id, tagCount($0.id)) }, uniquingKeysWith: { first, _ in first }),
-            missingCategories: itemMissingCategories[item.id] ?? [],
-            isDuplicate: duplicateFlaggedIDs.contains(item.id))
+            missingCategories: itemMissingCategories[item.id] ?? [])
     }
 
     func refreshItems() {
@@ -547,8 +536,7 @@ final class BrowseModel {
         // numbers and the grid can never be from different filters.
         let request = ListingRequest(
             filter: filter, kinds: kinds, ordering: ordering,
-            includesTagData: grid.needsTagData, includesDuplicateData: grid.needsDuplicateData,
-            snapshotsPerItem: 10)
+            includesTagData: grid.needsTagData, snapshotsPerItem: 10)
         Task.detached(priority: .userInitiated) { [weak self] in
             let outcome: Result<BrowseListingAnswer, Error>
             do {
@@ -565,7 +553,6 @@ final class BrowseModel {
                     self.refreshSelectionTags()
                     self.itemTags = answer.tags
                     self.itemMissingCategories = answer.missingCategories
-                    self.duplicateFlaggedIDs = answer.duplicateIDs
                     self.filteredTagCounts = answer.filteredTagCounts
                     self.filteredMissingCounts = answer.filteredMissingCounts
                     self.hideBlockItemIDs = answer.menuFacts.hideBlockItemIDs
@@ -1296,18 +1283,16 @@ struct BrowseRefresh: OptionSet, Sendable, Hashable {
     static let counts = BrowseRefresh(rawValue: 1 << 2)
     static let savedFilters = BrowseRefresh(rawValue: 1 << 3)
     static let savedFilterCounts = BrowseRefresh(rawValue: 1 << 4)
-    /// The pending-duplicates badge.
-    static let duplicates = BrowseRefresh(rawValue: 1 << 5)
-    /// The grid: items, their pills, faceted counts, duplicate flags.
-    static let listing = BrowseRefresh(rawValue: 1 << 6)
+    /// The grid: items, their pills, faceted counts.
+    static let listing = BrowseRefresh(rawValue: 1 << 5)
     /// What the tile menus ask about: hide blocks and tag snapshots.
-    static let menuFacts = BrowseRefresh(rawValue: 1 << 7)
+    static let menuFacts = BrowseRefresh(rawValue: 1 << 6)
 
     static let everything: BrowseRefresh = [
-        .sources, .vocabulary, .counts, .savedFilters, .savedFilterCounts, .duplicates, .listing, .menuFacts,
+        .sources, .vocabulary, .counts, .savedFilters, .savedFilterCounts, .listing, .menuFacts,
     ]
 
-    var bits: [Int] { (0..<8).filter { rawValue & (1 << $0) != 0 } }
+    var bits: [Int] { (0..<7).filter { rawValue & (1 << $0) != 0 } }
 
     /// What a change in the library can affect on screen. Erring wide is
     /// a wasted query; erring narrow is a stale window — so where a
@@ -1327,8 +1312,6 @@ struct BrowseRefresh: OptionSet, Sendable, Hashable {
                 parts.formUnion([.sources, .counts, .savedFilterCounts, .listing])
             case .savedFilters:
                 parts.formUnion([.savedFilters, .savedFilterCounts])
-            case .duplicates:
-                parts.formUnion([.duplicates, .listing])
             case .itemDetails:
                 parts.formUnion(.menuFacts)
             }

@@ -11,7 +11,6 @@ public enum ServiceRequest: Codable, Equatable, Sendable {
     case sourceStates
     case browseVocabulary
     case sidebarCounts(kinds: MediaKinds)
-    case pendingDuplicateCount
     case savedFilters
     case savedFilterCounts(kinds: MediaKinds)
     case tileMenuFacts(snapshotsPerItem: Int)
@@ -108,10 +107,6 @@ public enum ServiceRequest: Codable, Equatable, Sendable {
 
     // ReviewManaging
     case reviewLists
-    case mergeableTags(keeperID: UUID, loserID: UUID)
-    case decideDuplicate(keeperID: UUID, loserID: UUID, candidateID: UUID?, mergeTagIDs: Set<UUID>)
-    case rejectDuplicate(candidateID: UUID)
-    case keepBothDuplicates(candidateID: UUID)
     case unsavedSegmentsOfMarked(itemIDs: [UUID]?)
     case purgeMarked(itemIDs: [UUID]?)
     case playbackIssueEvidence(itemID: UUID)
@@ -138,6 +133,7 @@ public enum ServiceRequest: Codable, Equatable, Sendable {
     case renameLibrary(name: String)
     case setSeparatorCharacters(characters: String)
     case setExtensionOverrides(video: [String]?, audio: [String]?)
+    case setUsesMD5(uses: Bool)
 
     // AnalysisManaging
     case itemAnalysis(itemID: UUID)
@@ -180,13 +176,13 @@ public enum ServiceRequest: Codable, Equatable, Sendable {
     /// say-so — the first may have landed.
     public var onlyReads: Bool {
         switch self {
-        case .sourceStates, .browseVocabulary, .sidebarCounts, .pendingDuplicateCount, .savedFilters,
+        case .sourceStates, .browseVocabulary, .sidebarCounts, .savedFilters,
              .savedFilterCounts, .tileMenuFacts, .thumbnailQueueStatus, .storedThumbnail, .listing, .playable,
              .opened,
              .itemTags, .tagging, .segments, .searchContext, .recentlyWatched, .items, .queueItems,
              .tagMembership, .pendingTextScan, .textLines, .fullVocabulary, .tagUsageCounts, .tagDetails, .categories,
              .categoryTable, .vocabularyIndex, .fields, .fieldValues, .takenNames, .watchHistory,
-             .signalSummary, .unsavedSegments, .reviewLists, .mergeableTags, .unsavedSegmentsOfMarked,
+             .signalSummary, .unsavedSegments, .reviewLists, .unsavedSegmentsOfMarked,
              // Asking how the repair queue stands may start it, and a
              // queue started twice is a queue started: safe to ask again.
              .playbackIssueEvidence, .repairQueue, .maintenanceSnapshot, .previewWriteback,
@@ -267,8 +263,6 @@ extension ServiceRequest {
             return try json(await service.browseVocabulary())
         case .sidebarCounts(let kinds):
             return try json(await service.sidebarCounts(kinds: kinds))
-        case .pendingDuplicateCount:
-            return try json(await service.pendingDuplicateCount())
         case .savedFilters:
             return try json(await service.savedFilters())
         case .savedFilterCounts(let kinds):
@@ -470,17 +464,6 @@ extension ServiceRequest {
 
         case .reviewLists:
             return try json(await service.reviewLists())
-        case .mergeableTags(let keeperID, let loserID):
-            return try json(await service.mergeableTags(keeperID: keeperID, loserID: loserID))
-        case .decideDuplicate(let keeperID, let loserID, let candidateID, let mergeTagIDs):
-            return try json(await service.decideDuplicate(
-                keeperID: keeperID, loserID: loserID, candidateID: candidateID, mergeTagIDs: mergeTagIDs))
-        case .rejectDuplicate(let candidateID):
-            try await service.rejectDuplicate(candidateID: candidateID)
-            return nothing
-        case .keepBothDuplicates(let candidateID):
-            try await service.keepBothDuplicates(candidateID: candidateID)
-            return nothing
         case .unsavedSegmentsOfMarked(let itemIDs):
             return try json(await service.unsavedSegmentsOfMarked(itemIDs: itemIDs))
         case .purgeMarked(let itemIDs):
@@ -528,6 +511,9 @@ extension ServiceRequest {
             return nothing
         case .setExtensionOverrides(let video, let audio):
             try await service.setExtensionOverrides(video: video, audio: audio)
+            return nothing
+        case .setUsesMD5(let uses):
+            try await service.setUsesMD5(uses)
             return nothing
 
         case .itemAnalysis(let itemID):

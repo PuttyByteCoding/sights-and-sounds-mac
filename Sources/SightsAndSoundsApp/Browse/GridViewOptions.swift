@@ -36,7 +36,6 @@ extension TileValue {
             .init(value: .playbackIssue, label: "Playback issue", hint: "⚠"),
             .init(value: .markedForDeletion, label: "Marked for deletion", hint: "⌫"),
             .init(value: .clip, label: "Clip", hint: "✂"),
-            .init(value: .duplicate, label: "Pending duplicate", hint: "⧉"),
             .init(value: .missingTags, label: "Missing category tags", hint: "Missing: Venue"),
             .init(value: .tags, label: "Tags — all categories", hint: "every tag"),
         ]
@@ -56,7 +55,7 @@ extension TileValue {
 /// expertise hides things people need; scoping the settings to what you
 /// have already ticked does not, and nothing here is labelled "advanced".
 struct GridViewOptions: View {
-    /// Fired only for tags / missing-categories / duplicate changes —
+    /// Fired only for tags / missing-categories changes —
     /// the values whose data comes from batch queries.
     let onJoinFieldsChange: () -> Void
     @Environment(BrowseModel.self) private var model
@@ -502,9 +501,9 @@ struct GridViewOptions: View {
     // MARK: - Edits
 
     private func toggle(_ value: TileValue) {
-        let before = display.grid.needsTagData || display.grid.needsDuplicateData
+        let before = display.grid.needsTagData
         mutateActiveView { $0.toggle(value, in: activeSlot) }
-        if before != (display.grid.needsTagData || display.grid.needsDuplicateData) {
+        if before != display.grid.needsTagData {
             onJoinFieldsChange()
         }
     }

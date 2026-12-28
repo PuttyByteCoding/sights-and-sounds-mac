@@ -21,23 +21,15 @@ extension LibraryDatabase {
     /// An item's file has new bytes — a tag write, a restore, a remux, a
     /// repair, or a size found changed on disk: forget what was read off
     /// the old ones. The hash no longer describes the file (and kept, it
-    /// paired the file with its old twin as byte-identical); a hash failure
+    /// would call the file identical to its old twin); a hash failure
     /// was the old file's; and the embedded metadata the sweep read is the
     /// tags just replaced, so the item is swept again. That one was missed:
     /// a rescan that ran before a tag write left Tag Analysis showing the
     /// old tags until another manual rescan.
     ///
-    /// An unreviewed pair the hash sweep made from the old bytes goes too.
-    /// It offered the changed file as byte-identical to its twin at full
-    /// confidence — delete one, lose the new tags or the repair — and the
-    /// sweep never pairs a pair twice, so it was never corrected. If the
-    /// bytes still match, the next hash sweep pairs them again. A pair
-    /// somebody answered stays; fingerprint pairs compare the sound, which
-    /// these changes keep.
-    ///
-    /// The old file's fingerprint and thumbnail failures go too: they were
-    /// the old bytes' (a broken file, repaired, was never fingerprinted or
-    /// thumbnailed again), and the sweeps skip an item marked failed.
+    /// The old file's thumbnail failure goes too: it was the old bytes'
+    /// (a broken file, repaired, was never thumbnailed again), and the
+    /// sweep skips an item marked failed.
     ///
     /// What Media Signal read goes only when the streams or their container
     /// may differ (every repair recipe changes what is in the streams; a
@@ -72,18 +64,11 @@ extension LibraryDatabase {
                 try db.execute(sql: "DELETE FROM \(table) WHERE mediaItemID = ?", arguments: [itemID])
             }
         }
-        try db.execute(sql: "DELETE FROM fingerprintFailure WHERE mediaItemID = ?", arguments: [itemID])
         try db.execute(
             sql: "DELETE FROM thumbnailState WHERE mediaItemID = ? AND failureMessage IS NOT NULL",
             arguments: [itemID])
         try db.execute(sql: "UPDATE mediaItem SET contentHash = NULL WHERE id = ?", arguments: [itemID])
         try db.execute(sql: "DELETE FROM contentHashFailure WHERE mediaItemID = ?", arguments: [itemID])
         try db.execute(sql: "DELETE FROM metadataSweepState WHERE mediaItemID = ?", arguments: [itemID])
-        try db.execute(
-            sql: """
-            DELETE FROM duplicateCandidate
-            WHERE status = ? AND source = ? AND (itemAID = ? OR itemBID = ?)
-            """,
-            arguments: [DuplicateStatus.pending.rawValue, CandidateSource.contentHash.rawValue, itemID, itemID])
     }
 }

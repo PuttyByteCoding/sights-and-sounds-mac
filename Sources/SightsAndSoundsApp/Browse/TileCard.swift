@@ -11,7 +11,6 @@ struct TileContext {
     /// entry draws without a number; the queue strip passes none.
     var tagCounts: [UUID: Int] = [:]
     var missingCategories: [String] = []
-    var isDuplicate = false
 }
 
 /// One value rendered: a short run of text, a glyph, or a pill.
@@ -348,9 +347,6 @@ struct TileCard: View {
             guard item.isClip || item.parentMediaItemID != nil else { return [] }
             return [TileBadge(
                 text: item.isExportedClip ? "✂ exported" : "✂ clip", color: Theme.Text.tertiary)]
-        case .duplicate:
-            guard context.isDuplicate else { return [] }
-            return [TileBadge(text: "⧉ duplicate", color: Theme.Status.mauve)]
         case .missingTags:
             guard !context.missingCategories.isEmpty else { return [] }
             return [TileBadge(

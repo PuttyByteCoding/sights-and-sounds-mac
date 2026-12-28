@@ -36,6 +36,7 @@ import Testing
     private func library(_ names: [String]) async throws -> LibraryDatabase {
         let library = try LibraryDatabase.openInMemory()
         try library.ensureInfo(name: "DriveGone")
+        try library.useMD5()
         let source = Source(name: "External", rootPath: "/Volumes/SAS-Test-External")
         try await library.writer.write { db in
             try source.insert(db)

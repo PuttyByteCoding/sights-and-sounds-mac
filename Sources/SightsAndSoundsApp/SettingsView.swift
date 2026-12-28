@@ -704,6 +704,41 @@ private struct LibraryImportSettingsPane: View {
     @State private var loadedLibraryID: UUID?
 
     private var isLoaded: Bool { selectedLibraryID != nil && loadedLibraryID == selectedLibraryID }
+    @State private var usesMD5 = false
+    @State private var md5Status: String?
+
+    /// Applies as it is switched: there is nothing to type first.
+    private var identicalFilesSection: some View {
+        Section("Identical files") {
+            Toggle("Use MD5 for duplicate detection", isOn: Binding(get: { usesMD5 }, set: { setUsesMD5($0) }))
+                .disabled(!isLoaded)
+            if let md5Status {
+                Text(md5Status).font(.callout).foregroundStyle(.secondary)
+            }
+            Text("Hashing reads every byte of every file, which is slow from a network drive. Off, nothing is hashed; hashes already made are kept. On, files are hashed in the background, and new ones as they are imported. Stored in the library file.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    private func setUsesMD5(_ uses: Bool) {
+        guard isLoaded, let id = selectedLibraryID, let service = try? model.settingsService(for: id)
+        else { return }
+        usesMD5 = uses
+        md5Status = nil
+        Task {
+            do {
+                try await service.setUsesMD5(uses)
+                // What the library already holds is hashed in the background.
+                if uses { try? await service.wakeWorkers() }
+            } catch {
+                guard selectedLibraryID == id else { return }
+                // The switch goes back to what the library still says.
+                usesMD5 = !uses
+                md5Status = "Could not change it: \(error)"
+            }
+        }
+    }
 
     var body: some View {
         Form {
@@ -737,6 +772,7 @@ private struct LibraryImportSettingsPane: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
+            identicalFilesSection
         }
         .formStyle(.grouped)
         .onChange(of: selectedLibraryID) { loadCurrent() }
@@ -748,6 +784,8 @@ private struct LibraryImportSettingsPane: View {
         let generation = loadGeneration
         // Nothing of the library before is left to be saved into this one.
         loadedLibraryID = nil
+        usesMD5 = false
+        md5Status = nil
         overrideEnabled = false
         video = ""
         audio = ""
@@ -766,6 +804,7 @@ private struct LibraryImportSettingsPane: View {
             }
             guard let info, generation == loadGeneration else { return }
             loadedLibraryID = id
+            usesMD5 = info.usesMD5
             overrideEnabled = info.videoExtensionsOverride != nil
                 || info.audioExtensionsOverride != nil
             video = (info.videoExtensionsOverride

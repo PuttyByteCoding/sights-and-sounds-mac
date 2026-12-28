@@ -6,7 +6,7 @@ import Testing
 
 /// A scan of the item on screen waited behind every sweep already queued:
 /// the runner takes one job at a time, oldest first, so after an import
-/// queued its hash, thumbnail and fingerprint sweeps, Tag Analysis and the
+/// queued its hash and thumbnail sweeps, Tag Analysis and the
 /// OCR panel waited for all of them. A scan somebody is waiting on goes to
 /// the front now — next after the job running, which it never interrupts.
 @Suite @MainActor struct ScanGoesNextTests {
