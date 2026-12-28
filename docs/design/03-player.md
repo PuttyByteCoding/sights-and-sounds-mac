@@ -129,6 +129,11 @@ this player's own loads so the list holds still under the arrows. A click, or â†
 History zone has the keys (Tab reaches it), selects the row AND loads that item here â€” the
 arrows walk what you watched; no wrap, and a first press starts at the end the arrow came
 from (`HistoryNavigation.next`). The playing item reads amber in the list.
+An **Origin** panel sits at the foot of the right rail (on by default; the panel toggles carry
+it): what the File Origin sweep concluded about the file on screen, origins first, then what has
+been done to it. Opinions read "Probably" or "Possibly" with a confidence; a click on a line opens
+the readings behind it. A file not examined yet offers **Examine This File**. As tall as its lines,
+up to 240 pt, then it scrolls. In code the sweep is still `MediaSignal`.
 A left **rail** panel (on by default in Tag Pivot and other aux players, off in the library window)
 lists only the tags on the queue's items with their counts; clicking narrows the strip and the
 arrows without touching the snapshot.

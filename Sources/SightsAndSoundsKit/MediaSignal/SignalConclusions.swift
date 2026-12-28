@@ -153,6 +153,9 @@ extension LibraryDatabase {
             try SignalStageState(mediaItemID: itemID, stage: Self.conclusionsStage, version: rulesVersion)
                 .upsert(db)
         }
+        // A sound file can be examined and leave no conclusion: no row is
+        // written, and a window waiting for the answer must still hear.
+        changes.announce(.origins)
     }
 
     public func signalEvidence(itemID: UUID) throws -> [SignalEvidence] {

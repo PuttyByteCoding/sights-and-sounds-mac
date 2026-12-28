@@ -40,6 +40,28 @@ import Testing
         #expect(inbox.union == [.tagging])
     }
 
+    /// The conclusions are told, the readings behind them are not: a sweep
+    /// writes those for every stage of every file. A sound file can be
+    /// examined and leave no conclusion at all, and that is news too.
+    @Test func anExaminedFileIsAnnouncedOnceItsConclusionsAreDrawn() async throws {
+        let f = try await quietFixture()
+        let inbox = Inbox()
+        let subscription = f.library.changes.subscribe { inbox.receive($0.domains) }
+        defer { subscription.cancel() }
+
+        var findings = SignalFindings()
+        findings.measure("colour.monochrome", 1)
+        try f.library.recordSignalStage(
+            itemID: f.show1995.id, stage: "pictureStills", version: 1, findings: findings)
+        try await settle()
+        #expect(inbox.union == [])
+
+        try f.library.replaceSignalConclusions(
+            itemID: f.show1995.id, evidence: [], conclusions: [], rulesVersion: 1)
+        try await settle()
+        #expect(inbox.union == [.origins])
+    }
+
     @Test func vocabularySourcesAndItemsEachSayWhatTheyAre() async throws {
         let f = try await quietFixture()
         let inbox = Inbox()

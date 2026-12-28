@@ -450,7 +450,7 @@ struct CommandPalette: View {
     /// the Operations window already share.
     private var operations: [PaletteCommand] {
         [PaletteCommand(
-            group: .do, title: "Examine selected files (Media Signal)", symbol: "waveform.badge.magnifyingglass",
+            group: .do, title: "Examine selected files (File Origin)", symbol: "waveform.badge.magnifyingglass",
             requiresSelection: 1
         ) { model.examineSelection() }]
         + Operation.allCases.map { operation in

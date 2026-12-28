@@ -1065,7 +1065,7 @@ struct DemoLibraryButton: View {
 }
 
 
-/// A library of Media Signal samples: short files made to order, each
+/// A library of File Origin samples: short files made to order, each
 /// showing one property the analysis reads, its truth in the notes.
 /// What the sweep concludes about them can be set beside what they are.
 struct SignalSamplesLibraryButton: View {
@@ -1080,32 +1080,32 @@ struct SignalSamplesLibraryButton: View {
 
     var body: some View {
         if inMenu {
-            Button("Create Signal Samples…", systemImage: "waveform.path.ecg") { create() }
+            Button("Create File Origin Samples…", systemImage: "waveform.path.ecg") { create() }
                 .disabled(busy.wrappedValue != nil)
-                .help("Short generated files, each showing one property Media Signal reads (needs ffmpeg)")
+                .help("Short generated files, each showing one property File Origin reads (needs ffmpeg)")
         } else if let text = busy.wrappedValue {
             LibraryGenerationLabel(text: text)
         } else {
-            Button("Create Signal Samples…") { create() }
+            Button("Create File Origin Samples…") { create() }
                 .buttonStyle(SecondaryButtonStyle(compact: true))
-                .help("Short generated files, each showing one property Media Signal reads (needs ffmpeg)")
+                .help("Short generated files, each showing one property File Origin reads (needs ffmpeg)")
         }
     }
 
     private func create() {
         guard let ffmpeg = FfmpegTool.path() else {
-            model.loadError = "Signal samples are made with ffmpeg. \(FfmpegTool.installHint)"
+            model.loadError = "File origin samples are made with ffmpeg. \(FfmpegTool.installHint)"
             return
         }
         let panel = NSOpenPanel()
-        panel.title = "Choose a folder for the signal samples"
+        panel.title = "Choose a folder for the file origin samples"
         panel.canChooseFiles = false
         panel.canChooseDirectories = true
         panel.canCreateDirectories = true
         panel.prompt = "Create Here"
         guard panel.runModal() == .OK, let folder = panel.url else { return }
 
-        busy.wrappedValue = "Making signal samples…"
+        busy.wrappedValue = "Making file origin samples…"
         let appDatabase = model.appDatabase
         Task.detached(priority: .userInitiated) {
             var failure: String?
@@ -1113,11 +1113,11 @@ struct SignalSamplesLibraryButton: View {
                 // Registered inside, so a failed registration takes the file
                 // away too rather than leaving one that blocks a retry.
                 _ = try await SignalSamples.makeLibrary(
-                    at: folder.appendingPathComponent("Signal Samples.sqlite"),
-                    mediaFolder: folder.appendingPathComponent("Signal Samples", isDirectory: true),
+                    at: folder.appendingPathComponent("File Origin Samples.sqlite"),
+                    mediaFolder: folder.appendingPathComponent("File Origin Samples", isDirectory: true),
                     ffmpeg: ffmpeg, registerIn: appDatabase
                 ) { done, total in
-                    Task { @MainActor in busy.wrappedValue = "Making signal samples… \(done) of \(total)" }
+                    Task { @MainActor in busy.wrappedValue = "Making file origin samples… \(done) of \(total)" }
                 }
             } catch let error as LibraryCreationError {
                 // The name is fixed here; only the folder can change.
@@ -1128,7 +1128,7 @@ struct SignalSamplesLibraryButton: View {
             let message = failure
             await MainActor.run {
                 busy.wrappedValue = nil
-                if let message { model.loadError = "Signal samples failed: \(message)" }
+                if let message { model.loadError = "File origin samples failed: \(message)" }
                 model.refresh()
             }
         }

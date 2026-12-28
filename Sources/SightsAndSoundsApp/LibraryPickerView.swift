@@ -292,7 +292,7 @@ struct LibraryPickerView: View {
                 ThemeMenuLabel("More…")
             }
             .themedMenu()
-            .help("A demo library, Media Signal samples, or a library on another Mac")
+            .help("A demo library, File Origin samples, or a library on another Mac")
             if let demoBusy { LibraryGenerationLabel(text: demoBusy) }
             if let samplesBusy { LibraryGenerationLabel(text: samplesBusy) }
 

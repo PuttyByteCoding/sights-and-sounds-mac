@@ -1314,6 +1314,9 @@ struct BrowseRefresh: OptionSet, Sendable, Hashable {
                 parts.formUnion([.savedFilters, .savedFilterCounts])
             case .itemDetails:
                 parts.formUnion(.menuFacts)
+            case .origins:
+                // Only the player shows these, and it listens for itself.
+                break
             }
         }
         return parts
