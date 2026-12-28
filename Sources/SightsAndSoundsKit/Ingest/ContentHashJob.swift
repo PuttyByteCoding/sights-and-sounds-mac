@@ -78,6 +78,9 @@ public struct ContentHashJob: Job {
         var hashed = 0
         var failed = 0
         var lostSources: Set<UUID> = []
+        // Hashes are written without a word, one by one; the windows are
+        // told once, however this ends.
+        defer { if hashed > 0 { library.changes.announce(.items) } }
         await context.reportProgress(current: 0, total: pending.count)
 
         for (index, item) in pending.enumerated() {

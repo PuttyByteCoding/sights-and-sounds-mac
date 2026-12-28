@@ -133,6 +133,10 @@ public final class LibraryChangeHub: Sendable {
         }
     }
 
+    /// For a change the tables do not say: a column left unobserved on
+    /// purpose, now worth hearing about.
+    func announce(_ domain: LibraryChangeDomain) { note(domain) }
+
     private func note(_ domain: LibraryChangeDomain) {
         let opensWindow = state.withLock { state -> Bool in
             state.pending.insert(domain)

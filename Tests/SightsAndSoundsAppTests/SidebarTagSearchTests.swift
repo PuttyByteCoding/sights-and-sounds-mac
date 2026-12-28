@@ -75,16 +75,26 @@ import Testing
     // MARK: - Status flags and Missing
 
     @Test func aStatusFlagIsFoundByItsName() {
-        #expect(SidebarTagSearch.statusMatches("review", isSlotted: { _ in false }) == [.needsReview])
-        #expect(SidebarTagSearch.statusMatches("CLIP", isSlotted: { _ in false }) == [.clip, .embedded, .exported])
-        #expect(SidebarTagSearch.statusMatches("zzz", isSlotted: { _ in false }).isEmpty)
-        #expect(SidebarTagSearch.statusMatches("  ", isSlotted: { _ in true }).isEmpty)
+        #expect(SidebarTagSearch.statusMatches("review", offered: StatusFlag.allCases, isSlotted: { _ in false }) == [.needsReview])
+        #expect(SidebarTagSearch.statusMatches("CLIP", offered: StatusFlag.allCases, isSlotted: { _ in false }) == [.clip, .embedded, .exported])
+        #expect(SidebarTagSearch.statusMatches("zzz", offered: StatusFlag.allCases, isSlotted: { _ in false }).isEmpty)
+        #expect(SidebarTagSearch.statusMatches("  ", offered: StatusFlag.allCases, isSlotted: { _ in true }).isEmpty)
     }
 
     @Test func everyStatusFlagCanBeFound() {
         for flag in StatusFlag.allCases {
-            #expect(SidebarTagSearch.statusMatches(flag.displayName, isSlotted: { _ in false }).contains(flag))
+            #expect(SidebarTagSearch.statusMatches(flag.displayName, offered: StatusFlag.allCases, isSlotted: { _ in false }).contains(flag))
         }
+    }
+
+    /// Not found where the library does not offer it, unless the filter
+    /// already holds it.
+    @Test func aFlagTheLibraryDoesNotOfferIsNotFound() {
+        let offered = BrowseCounts().offeredFlags
+        #expect(!offered.contains(.identicalFile))
+        #expect(SidebarTagSearch.statusMatches("identical", offered: offered, isSlotted: { _ in false }).isEmpty)
+        #expect(SidebarTagSearch.statusMatches(
+            "identical", offered: offered, isSlotted: { $0 == .identicalFile }) == [.identicalFile])
     }
 
     @Test func missingFindsARowForEveryCategory() {
@@ -102,7 +112,7 @@ import Testing
     }
 
     @Test func aFlagOrMissingRowInTheFilterIsAlwaysFound() {
-        #expect(SidebarTagSearch.statusMatches("zzz", isSlotted: { $0 == .favorite }) == [.favorite])
+        #expect(SidebarTagSearch.statusMatches("zzz", offered: StatusFlag.allCases, isSlotted: { $0 == .favorite }) == [.favorite])
         let found = SidebarTagSearch.missingMatches("zzz", in: vocabulary, isSlotted: { $0 == band.id })
         #expect(found.map(\.name) == ["Band"])
     }

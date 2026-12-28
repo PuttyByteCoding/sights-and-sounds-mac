@@ -153,5 +153,7 @@ extension LocalLibraryService {
         try await library.writer.write { db in
             try db.execute(sql: "UPDATE libraryInfo SET md5ForDuplicates = ?", arguments: [uses])
         }
+        // The sidebar offers a flag by it.
+        library.changes.announce(.items)
     }
 }

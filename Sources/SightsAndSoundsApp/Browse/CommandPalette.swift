@@ -369,6 +369,11 @@ struct CommandPalette: View {
                 symbol: "externaldrive.badge.xmark"
             ) { model.hideOfflineItems.toggle() },
         ]
+        if model.counts.offeredFlags.contains(.identicalFile) {
+            commands.append(PaletteCommand(
+                group: .filter, title: StatusFlag.identicalFile.displayName, symbol: "equal.square"
+            ) { model.filter.cycle(.status(.identicalFile)) })
+        }
         for entry in model.vocabulary {
             // The browse filter row's own words, not a paraphrase.
             commands.append(PaletteCommand(

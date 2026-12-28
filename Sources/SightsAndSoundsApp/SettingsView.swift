@@ -715,7 +715,7 @@ private struct LibraryImportSettingsPane: View {
             if let md5Status {
                 Text(md5Status).font(.callout).foregroundStyle(.secondary)
             }
-            Text("Hashing reads every byte of every file, which is slow from a network drive. Off, nothing is hashed; hashes already made are kept. On, files are hashed in the background, and new ones as they are imported. Stored in the library file.")
+            Text("Hashing reads every byte of every file, which is slow from a network drive. Off, nothing is hashed; hashes already made are kept. On, files are hashed in the background, and new ones as they are imported; files that match another are under Status in the sidebar, as Identical File. Stored in the library file.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }

@@ -452,7 +452,8 @@ struct SidebarView: View {
             isSlotted: { model.filter.slot(of: $0) != nil })
         let count = found.reduce(0) { $0 + $1.tags.count }
         let statuses = SidebarTagSearch.statusMatches(
-            tagSearch, isSlotted: { model.filter.slot(of: .status($0)) != nil })
+            tagSearch, offered: model.counts.offeredFlags,
+            isSlotted: { model.filter.slot(of: .status($0)) != nil })
         let missing = missingFound
         return VStack(alignment: .leading, spacing: 0) {
             // Above the tags: there are few of these, and under eighty
@@ -642,9 +643,18 @@ struct SidebarView: View {
     private var statusSection: some View {
         VStack(alignment: .leading, spacing: 1) {
             SidebarSectionLabel("Status")
-            ForEach(StatusFlag.allCases, id: \.self) { statusFlagRow($0) }
+            ForEach(shownFlags, id: \.self) { statusFlagRow($0) }
         }
         .padding(.top, 11)
+    }
+
+    /// One in the filter is shown even where it is not offered, so that
+    /// it can be taken out again.
+    private var shownFlags: [StatusFlag] {
+        let offered = model.counts.offeredFlags
+        return StatusFlag.allCases.filter {
+            offered.contains($0) || model.filter.slot(of: .status($0)) != nil
+        }
     }
 
     private func statusFlagRow(_ flag: StatusFlag) -> some View {

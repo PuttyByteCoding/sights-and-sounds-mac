@@ -21,6 +21,12 @@ public struct BrowseCounts: Sendable, Equatable, Codable {
     /// `Missing — no <Category> tag` row.
     public var missingByCategory: [UUID: Int] = [:]
     public var byStatus: [StatusFlag: Int] = [:]
+    /// The status flags to offer. Identical File is counted only in a
+    /// library that uses MD5; in another there are no hashes, or old
+    /// ones, and the row would say "0" about files nobody compared.
+    public var offeredFlags: [StatusFlag] {
+        StatusFlag.allCases.filter { $0 != .identicalFile || byStatus[$0] != nil }
+    }
     /// Counted across EVERY kind, not just the selected ones — the media
     /// type rows are the one place the selection must not narrow the
     /// numbers, or an unselected kind would always read zero and look
@@ -169,16 +175,18 @@ extension LibraryDatabase {
                 db, matching: "SELECT mediaItem.id FROM mediaItem WHERE \(baseline.sql)",
                 StatementArguments(baseline.args))
 
-            // Every flag in one row: eight SUMs over the same scan, not
-            // eight scans.
-            let sums = StatusFlag.allCases.enumerated().map { index, flag in
+            // Every flag in one row: a SUM each over the same scan, not a
+            // scan each.
+            let usesMD5 = try LibraryInfo.fetchOne(db)?.usesMD5 ?? false
+            let flags = StatusFlag.allCases.filter { usesMD5 || $0 != .identicalFile }
+            let sums = flags.enumerated().map { index, flag in
                 "SUM(CASE WHEN \(FilterCompiler.Baseline.status(flag)) THEN 1 ELSE 0 END) AS f\(index)"
             }
             if let row = try Row.fetchOne(
                 db,
                 sql: "SELECT \(sums.joined(separator: ", ")) FROM mediaItem WHERE \(baseline.sql)",
                 arguments: StatementArguments(baseline.args)) {
-                for (index, flag) in StatusFlag.allCases.enumerated() {
+                for (index, flag) in flags.enumerated() {
                     counts.byStatus[flag] = row["f\(index)"] as Int? ?? 0
                 }
             }

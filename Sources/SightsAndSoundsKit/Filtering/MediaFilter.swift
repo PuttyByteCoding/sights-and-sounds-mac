@@ -21,6 +21,9 @@ public enum StatusFlag: String, Codable, Sendable, CaseIterable {
     case analyzedStale
     /// Tag analysis has never visited this item.
     case neverAnalyzed
+    /// Another file in the library has the same content hash. Offered
+    /// only where the library uses MD5: see `BrowseCounts.offeredFlags`.
+    case identicalFile
 }
 
 /// One term of the three-way filter.

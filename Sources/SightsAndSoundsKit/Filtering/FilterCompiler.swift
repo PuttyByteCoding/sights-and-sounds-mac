@@ -246,6 +246,16 @@ public enum FilterCompiler {
                 NOT EXISTS (SELECT 1 FROM tagAnalysisState \
                 WHERE tagAnalysisState.mediaItemID = mediaItem.id)
                 """
+            // Whole files only: a segment is a part of its parent's. The
+            // inner select names no row of the outer, so it runs once.
+            case .identicalFile:
+                """
+                (mediaItem.parentMediaItemID IS NULL AND mediaItem.contentHash IN \
+                (SELECT mediaItem.contentHash FROM mediaItem \
+                WHERE mediaItem.contentHash IS NOT NULL \
+                AND mediaItem.parentMediaItemID IS NULL AND \(enabledSource) \
+                GROUP BY mediaItem.contentHash HAVING COUNT(*) > 1))
+                """
             }
         }
 
