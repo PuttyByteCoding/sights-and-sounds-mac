@@ -570,10 +570,13 @@ public struct PlayerPanels: Codable, Equatable, Sendable {
     public var history: Bool
     /// The search-string panel in the right rail (spec 17), off by default.
     public var search: Bool
+    /// Where the file came from, in the right rail. On by default: it is
+    /// the only place the File Origin sweep's conclusions are shown.
+    public var origin: Bool
 
     public init(
         tags: Bool = true, segments: Bool = true, queue: Bool = true, text: Bool = false,
-        rail: Bool = false, history: Bool = false, search: Bool = false
+        rail: Bool = false, history: Bool = false, search: Bool = false, origin: Bool = true
     ) {
         self.tags = tags
         self.segments = segments
@@ -582,6 +585,7 @@ public struct PlayerPanels: Codable, Equatable, Sendable {
         self.rail = rail
         self.history = history
         self.search = search
+        self.origin = origin
     }
 
     public init(from decoder: Decoder) throws {
@@ -594,6 +598,7 @@ public struct PlayerPanels: Codable, Equatable, Sendable {
         rail = try container.decodeIfPresent(Bool.self, forKey: .rail) ?? defaults.rail
         history = try container.decodeIfPresent(Bool.self, forKey: .history) ?? defaults.history
         search = try container.decodeIfPresent(Bool.self, forKey: .search) ?? defaults.search
+        origin = try container.decodeIfPresent(Bool.self, forKey: .origin) ?? defaults.origin
     }
 }
 

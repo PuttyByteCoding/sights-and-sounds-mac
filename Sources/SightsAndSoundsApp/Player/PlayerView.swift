@@ -565,6 +565,7 @@ private struct PlayerContent: View {
                             if model.panels.segments { model.togglePanel(.segments) }
                             if model.panels.history { model.togglePanel(.history) }
                             if model.panels.search { model.togglePanel(.search) }
+                            if model.panels.origin { model.togglePanel(.origin) }
                         })
                     SegmentsAndTagsRail(width: effectiveRailWidth)
                 }
@@ -1127,6 +1128,7 @@ private struct PanelToggles: View {
             toggle(.text, "Text")
             toggle(.history, "History")
             toggle(.search, "Search")
+            toggle(.origin, "Origin")
         }
         .padding(2)
         .background(
@@ -1150,7 +1152,15 @@ private struct PanelToggles: View {
                         .fill(on ? Theme.Surface.segmentSelected : .clear))
         }
         .buttonStyle(.plain)
-        .help(panel == .text ? "On-screen text — timestamped, click to seek" : "\(label) panel")
+        .help(help(for: panel, label))
+    }
+
+    private func help(for panel: PlayerPanel, _ label: String) -> String {
+        switch panel {
+        case .text: "On-screen text — timestamped, click to seek"
+        case .origin: "Origin panel — where the file came from and what has been done to it"
+        default: "\(label) panel"
+        }
     }
 }
 
@@ -1235,6 +1245,10 @@ private struct SegmentsAndTagsRail: View {
     @Environment(PlayerModel.self) private var model
     let width: CGFloat
 
+    private var othersAboveOrigin: Bool {
+        model.panels.tags || model.panels.segments || model.panels.history || model.panels.search
+    }
+
     var body: some View {
         VStack(spacing: 0) {
             if model.panels.tags {
@@ -1272,6 +1286,19 @@ private struct SegmentsAndTagsRail: View {
                 // the rest.
                 SearchPanel()
                     .fixedSize(horizontal: false, vertical: true)
+            }
+            if model.panels.origin, othersAboveOrigin {
+                Rectangle().fill(Theme.Border.standard).frame(height: 1)
+            }
+            if model.panels.origin {
+                // Sized to its content, for the search panel's reason.
+                OriginPanel()
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            // With no flexible panel up, the sized ones sit at the top
+            // rather than floating in the middle of the rail.
+            if !model.panels.tags, !model.panels.segments, !model.panels.history {
+                Spacer(minLength: 0)
             }
         }
         .frame(width: width)

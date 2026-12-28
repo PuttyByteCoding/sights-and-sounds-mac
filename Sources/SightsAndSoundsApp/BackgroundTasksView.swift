@@ -852,6 +852,7 @@ enum JobNames {
         case RestoreTagsJob.kind: "Tag restore"
         case ValidationJob.kind: "Validation"
         case StorageTestJob.kind: "Storage speed test"
+        case MediaSignalJob.kind: "File origin"
         // Kinds the app no longer has, still in a library's history.
         case "duplicates.hashSweep", "duplicates.fingerprintSweep": "Duplicate check (removed)"
         case "fingerprints.capture": "Audio fingerprinting (removed)"

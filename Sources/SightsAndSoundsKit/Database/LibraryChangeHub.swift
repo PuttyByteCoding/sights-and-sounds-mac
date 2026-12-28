@@ -15,6 +15,8 @@ public enum LibraryChangeDomain: String, Sendable, Hashable, CaseIterable {
     case savedFilters
     /// Per-item extras: blocks, tag snapshots, recognised text.
     case itemDetails
+    /// What the File Origin sweep concluded about files.
+    case origins
 
     var tables: [String] {
         switch self {
@@ -24,6 +26,7 @@ public enum LibraryChangeDomain: String, Sendable, Hashable, CaseIterable {
         case .sources: ["source"]
         case .savedFilters: ["savedFilter"]
         case .itemDetails: ["videoBlock", "embeddedTagSnapshot", "ocrTextLine"]
+        case .origins: ["mediaSignalInference"]
         }
     }
 }

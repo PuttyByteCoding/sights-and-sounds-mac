@@ -248,7 +248,7 @@ extension SweepKind {
         switch self {
         case .contentHash: "Content Hashes (MD5)"
         case .metadata: "Embedded Metadata"
-        case .signal: "Media Signal"
+        case .signal: "File Origin"
         case .thumbnails: "Thumbnails"
         }
     }
@@ -257,7 +257,7 @@ extension SweepKind {
         switch self {
         case .contentHash: "Reads every byte of each file, to tell which files are identical. On because this library uses MD5."
         case .metadata: "The ffprobe pairs Tag Analysis mines."
-        case .signal: "What each file declares about its encoding, and how its frames are really timed."
+        case .signal: "Where each file probably came from and what has been done to it, from its picture, sound and frame timing."
         case .thumbnails: "The grid's stills. A file with no frame to show is skipped until retried."
         }
     }

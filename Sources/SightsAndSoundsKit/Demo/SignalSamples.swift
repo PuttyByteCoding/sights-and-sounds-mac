@@ -669,8 +669,8 @@ public enum SignalSamples {
         _ library: LibraryDatabase, mediaFolder: URL, ffmpeg: String,
         progress: @Sendable (Int, Int) -> Void
     ) async throws {
-        try library.ensureInfo(name: "Signal Samples")
-        let source = Source(name: "Signal Samples", rootPath: mediaFolder.path)
+        try library.ensureInfo(name: "File Origin Samples")
+        let source = Source(name: "File Origin Samples", rootPath: mediaFolder.path)
         let topic = TagCategory(name: "Topic")
         try await library.writer.write { db in
             try source.insert(db)

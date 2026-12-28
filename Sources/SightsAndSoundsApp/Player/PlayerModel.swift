@@ -179,9 +179,70 @@ final class PlayerModel {
         // The formats may have changed in Settings while the panel was
         // closed: read them fresh when it opens.
         if panel == .search, panels.search { refreshSearch() }
+        // Not followed while closed, so read when it opens.
+        if panel == .origin, panels.origin { refreshOrigin() }
     }
 
-    var showsRail: Bool { panels.tags || panels.segments || panels.history || panels.search }
+    var showsRail: Bool { panels.tags || panels.segments || panels.history || panels.search || panels.origin }
+
+    // MARK: - Origin panel
+
+    /// Where the shown item's file came from, as far as is known.
+    private(set) var origin = ItemOrigin()
+    private var originGeneration = 0
+    /// Files this player has asked to have examined, still being waited
+    /// for. By file: a segment is a range of its parent's, and moving to
+    /// another item and back must find the wait still showing.
+    private var filesBeingExamined: Set<UUID> = []
+    private var originFileID: UUID? { item.map { $0.parentMediaItemID ?? $0.id } }
+
+    var isExaminingOrigin: Bool { originFileID.map(filesBeingExamined.contains) ?? false }
+
+    func refreshOrigin() {
+        guard let itemID = item?.id else { return }
+        originGeneration += 1
+        let generation = originGeneration, service = service
+        panelLoadsInFlight += 1
+        Task { [weak self] in
+            let answer = await Self.answer { try await service.signalSummary(itemID: itemID) }
+            guard let self else { return }
+            self.panelLoadsInFlight -= 1
+            guard self.item?.id == itemID, self.originGeneration == generation else { return }
+            switch answer {
+            case .success(let summary):
+                self.origin.summary = summary
+                if summary != nil { self.origin.problem = nil }
+            case .failure(let error):
+                self.origin.problem = "\(error)"
+            }
+            self.origin.isRead = true
+        }
+    }
+
+    /// Examine the shown item's file now, next after the job running.
+    func examineOrigin() {
+        guard let fileID = originFileID, !filesBeingExamined.contains(fileID) else { return }
+        filesBeingExamined.insert(fileID)
+        origin.problem = nil
+        let service = service
+        Task { [weak self] in
+            let outcome = await Self.answer { () -> String? in
+                let job = try await service.run(.examine(itemIDs: [fileID]), wait: .settled)
+                if try await service.signalSummary(itemID: fileID) != nil { return nil }
+                // Stopped by hand: nothing went wrong.
+                if let job, try await service.job(id: job.id)?.state == .cancelled { return nil }
+                return "This file could not be examined. Check that its drive is connected, then try again."
+            }
+            guard let self else { return }
+            self.filesBeingExamined.remove(fileID)
+            guard self.originFileID == fileID else { return }
+            switch outcome {
+            case .success(let problem): self.origin.problem = problem
+            case .failure(let error): self.origin.problem = "\(error)"
+            }
+            if self.panels.origin { self.refreshOrigin() }
+        }
+    }
 
     // MARK: - Search panel
 
@@ -430,6 +491,7 @@ final class PlayerModel {
             recountQueue()
         }
         if change.domains.contains(.itemDetails) { refreshBlocks() }
+        if change.domains.contains(.origins), panels.origin { refreshOrigin() }
     }
     private var loadObserver: (any NSObjectProtocol)?
     /// This player's identity on the load broadcast, so a History queue
@@ -671,6 +733,7 @@ final class PlayerModel {
         itemTags = []
         segments = []
         hideBlocks = []
+        origin = ItemOrigin()
         publishToSession()
     }
 
@@ -1239,6 +1302,9 @@ final class PlayerModel {
         if let tagging = opened.tagging { show(vocabularyOf: tagging) }
         show(opened.segments ?? PlayerSegments(clips: [], hideBlocks: []))
         if panels.search { refreshSearch() }
+        // Gone until re-read: an origin is never the last item's.
+        origin = ItemOrigin()
+        if panels.origin { refreshOrigin() }
     }
 
     func hasTag(_ tagID: UUID) -> Bool {
@@ -1713,9 +1779,9 @@ enum PlayerZone: String, CaseIterable, Sendable {
     }
 }
 
-/// One of the player's four collapsible panels.
+/// One of the player's collapsible panels.
 enum PlayerPanel: String, CaseIterable, Sendable {
-    case tags, segments, queue, text, rail, history, search
+    case tags, segments, queue, text, rail, history, search, origin
 }
 
 extension PlayerPanels {
@@ -1729,6 +1795,7 @@ extension PlayerPanels {
             case .rail: rail
             case .history: history
             case .search: search
+            case .origin: origin
             }
         }
         set {
@@ -1740,6 +1807,7 @@ extension PlayerPanels {
             case .rail: rail = newValue
             case .history: history = newValue
             case .search: search = newValue
+            case .origin: origin = newValue
             }
         }
     }
