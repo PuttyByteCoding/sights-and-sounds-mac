@@ -1,10 +1,9 @@
 import SwiftUI
 import SightsAndSoundsKit
 
-/// What the Media Signal sweep concluded about an item, beside the numbers
-/// the Review window already compares. Two files of one recording often
-/// differ in exactly this: one is the capture and the other is that
-/// capture scaled up, and the bigger one is not the better one.
+/// What the Media Signal sweep concluded about an item. It was shown on
+/// the duplicate compare screen, which is gone; no window shows it now.
+/// It is kept, with the service call behind it, until it has a new place.
 ///
 /// Origins are opinions and are worded as such; hovering a line lists the
 /// readings behind it.

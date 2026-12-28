@@ -17,7 +17,8 @@ import SwiftUI
 enum Destination: CaseIterable {
     case tagManager
     case importMedia
-    case review
+    case itemsToDelete
+    case playbackIssues
     case organise
     case maintenance
     case tagAnalysis
@@ -33,7 +34,8 @@ enum Destination: CaseIterable {
         switch self {
         case .tagManager: .categories
         case .importMedia: .importMedia
-        case .review: .review
+        case .itemsToDelete: .itemsToDelete
+        case .playbackIssues: .playbackIssues
         case .organise: .organise
         case .maintenance: .maintenance
         case .tagAnalysis: .tagAnalysis
@@ -46,7 +48,8 @@ enum Destination: CaseIterable {
         switch self {
         case .tagManager: "Tag Manager"
         case .importMedia: "Import"
-        case .review: "Review"
+        case .itemsToDelete: "Items to Delete"
+        case .playbackIssues: "Items with Playback issues"
         case .organise: "Organise"
         case .maintenance: "Maintenance"
         case .tagAnalysis: "Tag Analysis"
@@ -61,7 +64,8 @@ enum Destination: CaseIterable {
         switch self {
         case .tagManager: "tag.square"
         case .importMedia: "square.and.arrow.down"
-        case .review: "checklist"
+        case .itemsToDelete: "trash"
+        case .playbackIssues: "play.slash"
         case .organise: "folder.badge.gearshape"
         case .maintenance: "wrench.and.screwdriver"
         case .tagAnalysis: "sparkle.magnifyingglass"

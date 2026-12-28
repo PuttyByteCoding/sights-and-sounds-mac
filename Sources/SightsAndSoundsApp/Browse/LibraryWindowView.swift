@@ -190,12 +190,10 @@ struct BrowseView: View {
                     .help("Author this library's vocabulary — categories, tags, aliases and fields")
                 }
                 ToolbarItem {
-                    Button {
-                        openAux(.review)
-                    } label: {
-                        Destination.review.label
+                    Button(action: { openAux(.itemsToDelete) }) {
+                        Destination.itemsToDelete.label
                     }
-                    .help("The delete list and playback issues")
+                    .help("Everything marked for deletion, waiting for you to confirm")
                 }
                 ToolbarItem {
                     Button(action: { openAux(.watched) }) {
@@ -209,6 +207,9 @@ struct BrowseView: View {
                             Destination.libraryProperties.label
                         }
                         Divider()
+                        Button(action: { openAux(.playbackIssues) }) {
+                            Destination.playbackIssues.label
+                        }
                         Button(action: { openAux(.organise) }) {
                             Destination.organise.label
                         }

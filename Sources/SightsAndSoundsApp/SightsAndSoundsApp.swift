@@ -109,7 +109,7 @@ struct SightsAndSoundsApp: App {
             }
         }
 
-        // Auxiliary workspaces — Categories, Review, Move History,
+        // Auxiliary workspaces — Categories, Items to Delete, Move History,
         // Reorganize, Validation — one window per (library, surface).
         // Windows, not sheets: draggable, resizable, usable beside the
         // grid.
@@ -814,7 +814,8 @@ struct LibraryMenuCommands: View {
         Group {
             aux(.tagManager, key: "1")
             aux(.importMedia, key: "2")
-            aux(.review, key: "3")
+            aux(.itemsToDelete, key: "3")
+            aux(.playbackIssues)
             aux(.organise, key: "4")
             aux(.maintenance, key: "5")
             aux(.tagAnalysis, key: "6")
@@ -834,7 +835,7 @@ struct LibraryMenuCommands: View {
         .disabled(focusedLibraryID == nil)
     }
 
-    private func aux(_ destination: Destination, key: Character) -> some View {
+    private func aux(_ destination: Destination, key: Character? = nil) -> some View {
         Button {
             guard let focusedLibraryID, let kind = destination.auxKind else { return }
             // Tag Analysis follows a player: the focused window opens
@@ -847,7 +848,7 @@ struct LibraryMenuCommands: View {
         } label: {
             destination.label
         }
-        .keyboardShortcut(KeyEquivalent(key), modifiers: [.command, .option])
+        .keyboardShortcut(key.map { KeyboardShortcut(KeyEquivalent($0), modifiers: [.command, .option]) })
     }
 
     /// The same request the toolbar and the palette make, so the menu

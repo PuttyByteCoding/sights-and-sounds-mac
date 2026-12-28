@@ -1,7 +1,8 @@
 import Foundation
 import GRDB
 
-/// The Review window: the delete list, and items that will not play, with the repairs queued for them.
+/// Items to Delete and Items with Playback issues: the two lists, and
+/// the repairs queued for the second.
 public protocol ReviewManaging: Sendable {
     /// Everything the window lists, as one answer.
     func reviewLists() async throws -> ReviewLists
