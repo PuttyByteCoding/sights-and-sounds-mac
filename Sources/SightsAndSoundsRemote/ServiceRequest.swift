@@ -125,6 +125,10 @@ public enum ServiceRequest: Codable, Equatable, Sendable {
     case revertMove(logID: UUID)
     case revertMoveSession(sessionID: UUID)
     case jobQueue(kind: String, startingQueue: Bool)
+    case folderCounts(sourceID: UUID, readingDisk: Bool)
+    case itemsInFolder(path: String, sourceID: UUID)
+    case createFolder(name: String, parent: String, sourceID: UUID)
+    case moveItems(itemIDs: [UUID], folder: String, sourceID: UUID)
 
     // PropertiesManaging
     case libraryProperties
@@ -187,7 +191,7 @@ public enum ServiceRequest: Codable, Equatable, Sendable {
              // queue started twice is a queue started: safe to ask again.
              .playbackIssueEvidence, .repairQueue, .maintenanceSnapshot, .previewWriteback,
              // Like the repair queue: asking may start it, and asking again is the same.
-             .organisePlan, .moveSessions, .jobQueue, .libraryProperties,
+             .organisePlan, .moveSessions, .jobQueue, .folderCounts, .itemsInFolder, .libraryProperties,
              .itemAnalysis, .metadataSweepState, .analysisRules, .ruleCovering, .dryRun, .dryRuns,
              .jsonSchemas, .existingTags, .job,
              // A scan lists a folder and a probe measures a file; neither writes.
@@ -496,6 +500,14 @@ extension ServiceRequest {
             return try json(await service.revertMoveSession(sessionID: sessionID))
         case .jobQueue(let kind, let startingQueue):
             return try json(await service.jobQueue(kind: kind, startingQueue: startingQueue))
+        case .folderCounts(let sourceID, let readingDisk):
+            return try json(await service.folderCounts(sourceID: sourceID, readingDisk: readingDisk))
+        case .itemsInFolder(let path, let sourceID):
+            return try json(await service.itemsInFolder(path, sourceID: sourceID))
+        case .createFolder(let name, let parent, let sourceID):
+            return try json(await service.createFolder(named: name, in: parent, sourceID: sourceID))
+        case .moveItems(let itemIDs, let folder, let sourceID):
+            return try json(await service.moveItems(itemIDs, toFolder: folder, sourceID: sourceID))
 
         case .libraryProperties:
             return try json(await service.libraryProperties())

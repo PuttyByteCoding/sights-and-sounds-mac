@@ -23,6 +23,13 @@ public protocol FileAccess: Sendable {
     /// skipped. Order is unspecified; callers sort.
     func allFiles(under url: URL) throws -> [URL]
 
+    /// Every folder under a directory, recursively, hidden ones skipped
+    /// and links not followed. Order is unspecified.
+    func allFolders(under url: URL) throws -> [URL]
+
+    /// Make a folder, and any missing above it.
+    func createFolder(at url: URL) throws
+
     /// Size of the file in bytes.
     func fileSize(at url: URL) throws -> Int64
 
@@ -50,6 +57,11 @@ public enum FileDiscard: Sendable, Equatable {
 }
 
 extension FileAccess {
+    /// A boundary that keeps no folders of its own lists none, and makes
+    /// none.
+    public func allFolders(under url: URL) throws -> [URL] { [] }
+    public func createFolder(at url: URL) throws { throw CocoaError(.featureUnsupported) }
+
     /// A boundary that knows nothing about a Trash deletes.
     public func discardFile(at url: URL) throws -> FileDiscard {
         try removeFile(at: url)
@@ -97,6 +109,23 @@ public struct LiveFileAccess: FileAccess {
             if values?.isRegularFile == true { files.append(fileURL) }
         }
         return files
+    }
+
+    public func allFolders(under url: URL) throws -> [URL] {
+        guard let enumerator = FileManager.default.enumerator(
+            at: url, includingPropertiesForKeys: [.isDirectoryKey, .isPackageKey],
+            options: [.skipsHiddenFiles, .skipsPackageDescendants])
+        else { return [] }
+        var folders: [URL] = []
+        for case let folder as URL in enumerator {
+            let values = try? folder.resourceValues(forKeys: [.isDirectoryKey, .isPackageKey])
+            if values?.isDirectory == true, values?.isPackage != true { folders.append(folder) }
+        }
+        return folders
+    }
+
+    public func createFolder(at url: URL) throws {
+        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
     }
 
     public func fileSize(at url: URL) throws -> Int64 {

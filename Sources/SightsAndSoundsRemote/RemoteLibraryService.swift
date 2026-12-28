@@ -518,6 +518,18 @@ public final class RemoteLibraryService: LibraryService, @unchecked Sendable {
         try await ask(.organisePlan(template: template, itemIDs: itemIDs))
     }
     public func moveSessions() async throws -> [LibraryDatabase.MoveSession] { try await ask(.moveSessions) }
+    public func folderCounts(sourceID: UUID, readingDisk: Bool) async throws -> [FolderCount] {
+        try await ask(.folderCounts(sourceID: sourceID, readingDisk: readingDisk))
+    }
+    public func itemsInFolder(_ path: String, sourceID: UUID) async throws -> [MediaItem] {
+        try await ask(.itemsInFolder(path: path, sourceID: sourceID))
+    }
+    public func createFolder(named name: String, in parent: String, sourceID: UUID) async throws -> String {
+        try await ask(.createFolder(name: name, parent: parent, sourceID: sourceID))
+    }
+    public func moveItems(_ itemIDs: [UUID], toFolder path: String, sourceID: UUID) async throws -> FolderMoveOutcome {
+        try await ask(.moveItems(itemIDs: itemIDs, folder: path, sourceID: sourceID))
+    }
     public func revertMove(logID: UUID) async throws { try await tell(.revertMove(logID: logID)) }
     public func revertMoveSession(sessionID: UUID) async throws -> MoveRevertOutcome {
         try await ask(.revertMoveSession(sessionID: sessionID))

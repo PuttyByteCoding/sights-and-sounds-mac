@@ -179,7 +179,7 @@ struct AuxiliaryWindowView: View {
             case .categories: CategoryManagerView()
             case .itemsToDelete: ItemsToDeleteView()
             case .playbackIssues: PlaybackIssuesView()
-            case .organise: OrganiseView(scope: request.scopeItemIDs)
+            case .organise: OrganiseView(browse: model, scope: request.scopeItemIDs)
             case .maintenance: MaintenanceView(scope: request.scopeItemIDs)
             case .importMedia: ImportView(browse: model, initialSourceID: request.sourceID)
             case .operations: OperationsView(itemIDs: request.itemIDs)

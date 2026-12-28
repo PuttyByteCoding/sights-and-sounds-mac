@@ -690,6 +690,24 @@ import Testing
         #expect(remote.state == .connected)
     }
 
+    /// Folders made and files moved from another Mac are made and moved
+    /// on the one with the disk.
+    @Test(.timeLimit(.minutes(1)))
+    func filesAreMovedBetweenFoldersOnTheHost() async throws {
+        let rig = try await RemoteRig()
+        defer { rig.tearDown() }
+        let source = rig.a.sourceID
+        #expect(try await rig.remote.createFolder(named: "New", in: "", sourceID: source) == "New")
+        #expect(try await rig.remote.folderCounts(sourceID: source, readingDisk: true)
+            .contains(FolderCount(path: "New", count: 0)))
+        #expect(try await rig.remote.moveItems([rig.a.id], toFolder: "New", sourceID: source).moved == 1)
+        #expect(FileManager.default.fileExists(atPath: rig.root.appendingPathComponent("New/a.mp4").path))
+        #expect(try await rig.remote.itemsInFolder("New", sourceID: source).map(\.id) == [rig.a.id])
+        await #expect(throws: RemoteError.self) {
+            try await rig.remote.createFolder(named: "New", in: "", sourceID: source)
+        }
+    }
+
     /// Organise and Operations, from another Mac: the plan is the host's,
     /// the moves are queued on the host, and a join is held to a folder
     /// inside its source like every other path from another Mac.
@@ -981,6 +999,10 @@ import Testing
         #expect(ServiceRequest.organisePlan(template: "x", itemIDs: []).onlyReads)
         #expect(ServiceRequest.moveSessions.onlyReads)
         #expect(ServiceRequest.jobQueue(kind: "x", startingQueue: true).onlyReads)
+        #expect(ServiceRequest.folderCounts(sourceID: UUID(), readingDisk: true).onlyReads)
+        #expect(ServiceRequest.itemsInFolder(path: "", sourceID: UUID()).onlyReads)
+        #expect(!ServiceRequest.createFolder(name: "x", parent: "", sourceID: UUID()).onlyReads)
+        #expect(!ServiceRequest.moveItems(itemIDs: [], folder: "", sourceID: UUID()).onlyReads)
         #expect(!ServiceRequest.revertMove(logID: UUID()).onlyReads)
         #expect(!ServiceRequest.revertMoveSession(sessionID: UUID()).onlyReads)
     }

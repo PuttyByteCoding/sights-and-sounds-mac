@@ -18,6 +18,22 @@ public protocol OrganiseManaging: Sendable {
     /// the rest are still done.
     func revertMoveSession(sessionID: UUID) async throws -> MoveRevertOutcome
 
+    /// A source's folders with the library's items in each counted. With
+    /// `readingDisk` the empty ones are there too, which means walking
+    /// the source.
+    func folderCounts(sourceID: UUID, readingDisk: Bool) async throws -> [FolderCount]
+
+    /// The items whose files are directly in a folder, by name.
+    func itemsInFolder(_ path: String, sourceID: UUID) async throws -> [MediaItem]
+
+    /// Make a folder in a folder of a source ("" is the source itself).
+    /// Returns its path.
+    func createFolder(named name: String, in parent: String, sourceID: UUID) async throws -> String
+
+    /// Move files to a folder of the source they are in, as one run in
+    /// the history.
+    func moveItems(_ itemIDs: [UUID], toFolder path: String, sourceID: UUID) async throws -> FolderMoveOutcome
+
     /// How many jobs of one kind are queued or running, and whether the
     /// queue is paused. With `startingQueue`, a queue that has such jobs
     /// waiting and is not running is started; a paused one stays paused.
@@ -62,6 +78,24 @@ extension LocalLibraryService {
     public func revertMoveSession(sessionID: UUID) async throws -> MoveRevertOutcome {
         let outcome = try library.revertSession(sessionID, fileAccess: fileAccess)
         return MoveRevertOutcome(reverted: outcome.reverted, failures: outcome.failures)
+    }
+
+    public func folderCounts(sourceID: UUID, readingDisk: Bool) async throws -> [FolderCount] {
+        try library.folderCounts(sourceID: sourceID, readingDisk: readingDisk, fileAccess: fileAccess)
+    }
+
+    public func itemsInFolder(_ path: String, sourceID: UUID) async throws -> [MediaItem] {
+        try library.items(inFolder: path, sourceID: sourceID)
+    }
+
+    public func createFolder(named name: String, in parent: String, sourceID: UUID) async throws -> String {
+        try library.createFolder(named: name, in: parent, sourceID: sourceID, fileAccess: fileAccess)
+    }
+
+    public func moveItems(
+        _ itemIDs: [UUID], toFolder path: String, sourceID: UUID
+    ) async throws -> FolderMoveOutcome {
+        try library.moveItems(itemIDs, toFolder: path, sourceID: sourceID, fileAccess: fileAccess)
     }
 
     public func jobQueue(kind: String, startingQueue: Bool) async throws -> JobQueueState {
