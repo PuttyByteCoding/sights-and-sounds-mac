@@ -35,14 +35,16 @@ enum SidebarTagSearch {
         return found
     }
 
-    /// The status flags a query finds, by the name the sidebar gives them.
+    /// The status flags a query finds, by the name the sidebar gives
+    /// them: of those offered, and any that is in the filter.
     static func statusMatches(
-        _ query: String, isSlotted: (StatusFlag) -> Bool
+        _ query: String, offered: [StatusFlag], isSlotted: (StatusFlag) -> Bool
     ) -> [StatusFlag] {
         let query = TagSearchEntry.fold(query).trimmingCharacters(in: .whitespaces)
         guard !query.isEmpty else { return [] }
         return StatusFlag.allCases.filter {
-            isSlotted($0) || TagSearchEntry.fold($0.displayName).contains(query)
+            isSlotted($0)
+                || (offered.contains($0) && TagSearchEntry.fold($0.displayName).contains(query))
         }
     }
 
