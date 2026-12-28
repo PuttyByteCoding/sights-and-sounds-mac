@@ -71,4 +71,39 @@ import Testing
         #expect(found.reduce(0) { $0 + $1.tags.count } == SidebarTagSearch.limit)
         #expect(found.count == 1)  // the budget was spent before Venue
     }
+
+    // MARK: - Status flags and Missing
+
+    @Test func aStatusFlagIsFoundByItsName() {
+        #expect(SidebarTagSearch.statusMatches("review", isSlotted: { _ in false }) == [.needsReview])
+        #expect(SidebarTagSearch.statusMatches("CLIP", isSlotted: { _ in false }) == [.clip, .embedded, .exported])
+        #expect(SidebarTagSearch.statusMatches("zzz", isSlotted: { _ in false }).isEmpty)
+        #expect(SidebarTagSearch.statusMatches("  ", isSlotted: { _ in true }).isEmpty)
+    }
+
+    @Test func everyStatusFlagCanBeFound() {
+        for flag in StatusFlag.allCases {
+            #expect(SidebarTagSearch.statusMatches(flag.displayName, isSlotted: { _ in false }).contains(flag))
+        }
+    }
+
+    @Test func missingFindsARowForEveryCategory() {
+        let found = SidebarTagSearch.missingMatches("missing", in: vocabulary, isSlotted: { _ in false })
+        #expect(found.map(\.name) == ["Band", "Venue", "Year"])
+    }
+
+    @Test func aCategorysNameFindsItsMissingRow() {
+        let found = SidebarTagSearch.missingMatches("venue", in: vocabulary, isSlotted: { _ in false })
+        #expect(found.map(\.name) == ["Venue"])
+        #expect(SidebarTagSearch.missingMatches("missing ven", in: vocabulary, isSlotted: { _ in false }).map(\.name) == ["Venue"])
+        // "tag" is in every row's label and says nothing about any.
+        #expect(SidebarTagSearch.missingMatches("tag", in: vocabulary, isSlotted: { _ in false }).isEmpty)
+        #expect(SidebarTagSearch.missingMatches(" ", in: vocabulary, isSlotted: { _ in true }).isEmpty)
+    }
+
+    @Test func aFlagOrMissingRowInTheFilterIsAlwaysFound() {
+        #expect(SidebarTagSearch.statusMatches("zzz", isSlotted: { $0 == .favorite }) == [.favorite])
+        let found = SidebarTagSearch.missingMatches("zzz", in: vocabulary, isSlotted: { $0 == band.id })
+        #expect(found.map(\.name) == ["Band"])
+    }
 }
