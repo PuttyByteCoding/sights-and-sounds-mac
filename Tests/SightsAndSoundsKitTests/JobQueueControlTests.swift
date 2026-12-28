@@ -85,7 +85,7 @@ import Testing
         await runner.setPaused(true)
         _ = try await runner.enqueue(ValidationJob.self)
 
-        #expect(await runner.isPaused)
+        #expect(runner.isPaused)
         let settled = try await runner.runPending()
         #expect(settled.isEmpty)
 

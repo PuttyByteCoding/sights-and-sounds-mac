@@ -103,6 +103,6 @@ extension LocalLibraryService {
         // Joins a drain under way; a paused runner stays paused, its
         // drain starts nothing.
         if startingQueue, !pending.isEmpty { await runner.startDraining() }
-        return RepairQueue(pending: pending, isPaused: await runner.isPaused)
+        return RepairQueue(pending: pending, isPaused: runner.isPaused)
     }
 }

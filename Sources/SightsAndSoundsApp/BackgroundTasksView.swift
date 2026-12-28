@@ -29,8 +29,18 @@ struct BackgroundTasksView: View {
         let name: String
         var jobs: [JobRecord]
         var isPaused: Bool
-        /// False for a library on another Mac that did not answer.
+        /// False for a library that did not answer this time. Its jobs
+        /// are then the last it told of.
         var isAnswering = true
+        var answeredAt: Date?
+
+        /// How long a library may be late before its list is called old.
+        static let patience: TimeInterval = 10
+
+        func isSilent(at now: Date) -> Bool {
+            guard !isAnswering else { return false }
+            return answeredAt.map { now.timeIntervalSince($0) > Self.patience } ?? true
+        }
 
         var running: JobRecord? { jobs.first { $0.state == .running } }
         var queued: Int { jobs.count { $0.state == .queued } }
@@ -331,7 +341,25 @@ struct BackgroundTasksView: View {
     }
 
     private func refresh() async {
-        lanes = await Self.lanes(of: app)
+        let answers = await Self.lanes(of: app)
+        lanes = Self.keepingLastAnswers(answers, after: lanes, at: Date())
+    }
+
+    /// The new reading, with the last known list for a library that did
+    /// not answer in time. Its lane and its rows used to empty and fill
+    /// again with each late answer.
+    static func keepingLastAnswers(_ new: [Lane], after old: [Lane], at now: Date) -> [Lane] {
+        new.map { lane in
+            var lane = lane
+            if lane.isAnswering {
+                lane.answeredAt = now
+            } else if let last = old.first(where: { $0.id == lane.id }) {
+                lane.jobs = last.jobs
+                lane.isPaused = last.isPaused
+                lane.answeredAt = last.answeredAt
+            }
+            return lane
+        }
     }
 
     /// Lanes for the libraries something already opened, on this Mac or
@@ -469,10 +497,14 @@ private struct LaneCard: View {
                         .foregroundStyle(Theme.Text.meta)
                 }
             } else {
-                Text(!lane.isAnswering ? "not answering"
-                    : lane.isPaused ? "paused · waiting for work" : "no job running")
+                Text(lane.isPaused ? "paused · waiting for work" : "no job running")
                     .font(Theme.ui(11.5))
                     .foregroundStyle(Theme.Text.meta)
+            }
+            if lane.isSilent(at: Date()) {
+                Text(silence)
+                    .font(Theme.ui(11))
+                    .foregroundStyle(Theme.Status.warnText)
             }
         }
         .padding(11)
@@ -483,6 +515,11 @@ private struct LaneCard: View {
                 .stroke(
                     lane.running != nil ? Theme.Border.activeCard : Theme.Border.standard,
                     lineWidth: 1))
+    }
+
+    private var silence: String {
+        guard let at = lane.answeredAt else { return "Not answering" }
+        return "Not answering · as it was at \(at.formatted(date: .omitted, time: .standard))"
     }
 
     private var dotColor: Color {

@@ -73,6 +73,6 @@ extension LocalLibraryService {
         }
         guard let runner else { return JobQueueState(pendingCount: pending, isPaused: false) }
         if startingQueue, pending > 0 { await runner.startDraining() }
-        return JobQueueState(pendingCount: pending, isPaused: await runner.isPaused)
+        return JobQueueState(pendingCount: pending, isPaused: runner.isPaused)
     }
 }

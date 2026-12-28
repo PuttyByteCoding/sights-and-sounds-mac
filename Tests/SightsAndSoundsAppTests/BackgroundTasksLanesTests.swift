@@ -50,7 +50,7 @@ import Testing
         try await app.service(for: ref.id).setQueuePaused(true)
         let lane = try #require(await BackgroundTasksView.lanes(of: app).first { $0.id == ref.id })
         #expect(lane.isPaused)
-        #expect(await app.existingRunner(for: ref.id)?.isPaused == true)
+        #expect(app.existingRunner(for: ref.id)?.isPaused == true)
     }
 
     /// The lane's jobs are the library's, asked of its service, and what
@@ -250,5 +250,35 @@ import Testing
         private var value = false
         var isSet: Bool { lock.withLock { value } }
         func set() { lock.withLock { value = true } }
+    }
+
+    /// A library too busy to answer in time used to lose its whole list
+    /// until it did.
+    @Test func aLaneThatDoesNotAnswerKeepsTheListItHad() {
+        let id = UUID(), other = UUID()
+        let start = Date(timeIntervalSinceReferenceDate: 1_000)
+        let job = JobRecord(kind: ImportJob.kind)
+        let known = BackgroundTasksView.Lane(id: id, name: "Busy", jobs: [job], isPaused: true)
+        let silent = BackgroundTasksView.Lane(id: id, name: "Busy", jobs: [], isPaused: false, isAnswering: false)
+        let never = BackgroundTasksView.Lane(id: other, name: "Asleep", jobs: [], isPaused: false, isAnswering: false)
+
+        let first = BackgroundTasksView.keepingLastAnswers([known, never], after: [], at: start)
+        #expect(first[0].jobs.map(\.id) == [job.id] && first[0].answeredAt == start)
+        #expect(!first[0].isSilent(at: start) && first[1].isSilent(at: start))
+
+        let soon = start.addingTimeInterval(3)
+        let second = BackgroundTasksView.keepingLastAnswers([silent, never], after: first, at: soon)
+        #expect(second[0].jobs.map(\.id) == [job.id] && second[0].isPaused)
+        #expect(!second[0].isSilent(at: soon), "one late answer is not worth saying")
+
+        let later = start.addingTimeInterval(30)
+        let third = BackgroundTasksView.keepingLastAnswers([silent], after: second, at: later)
+        #expect(third.count == 1, "a library that was closed goes")
+        #expect(third[0].jobs.map(\.id) == [job.id])
+        #expect(third[0].isSilent(at: later), "the list is old, and is said to be")
+
+        let back = BackgroundTasksView.Lane(id: id, name: "Busy", jobs: [], isPaused: false)
+        let fourth = BackgroundTasksView.keepingLastAnswers([back], after: third, at: later)
+        #expect(fourth[0].jobs.isEmpty && !fourth[0].isSilent(at: later))
     }
 }
