@@ -2,7 +2,8 @@ import GRDB
 import SwiftUI
 import SightsAndSoundsKit
 
-/// Import in four steps — Source › Scan › Review & Stage › Import.
+/// Import in three steps — Source › Scan › Review & Stage — and a list of
+/// the imports asked for, which run one after another behind them.
 ///
 /// Adding a source used to import everything under it in one pass: the
 /// file list was never shown, and there is no un-import. Now scanning
@@ -12,7 +13,6 @@ import SightsAndSoundsKit
 struct ImportView: View {
     @Environment(BrowseModel.self) private var model
     @Environment(AppModel.self) private var app
-    @Environment(\.dismiss) private var dismiss
 
     /// Opened on a source: scan it at once. "Import New Files" on a source
     /// and "Import Now" on an orphan both land here — the one way in,
@@ -28,29 +28,27 @@ struct ImportView: View {
     }
 
     enum Step: Int, CaseIterable {
-        case source, scan, review, importing
+        case source, scan, review
 
         var title: String {
             switch self {
             case .source: "Source"
             case .scan: "Scan"
             case .review: "Review & Stage"
-            case .importing: "Import"
             }
         }
-
-        /// Where "Import more" on the finished sheet leaves the window:
-        /// where it already is. A finished import comes back to Review
-        /// with the scan updated in place, so the next folders are ticked
-        /// there. It used to go back to Source, and choosing the source
-        /// again rescanned the whole folder. A failed or cancelled run is
-        /// already rescanning, and that scan carries on.
-        var afterImportMore: Step { self == .importing ? .review : self }
     }
 
     @State private var step: Step = .source
     @State private var selectedSource: Source?
+    /// The scan as it was read, with what has landed since marked known.
+    @State private var scanned: ScanOutcome?
+    /// What the window shows: the scan, less the files an import still to
+    /// finish has claimed.
     @State private var outcome: ScanOutcome?
+    @State private var claimed: Set<String> = []
+    /// Settled imports this window has already taken into its scan.
+    @State private var seenSettled: Set<UUID> = []
     /// What went wrong, on whichever step the window is on. It used to be
     /// drawn only on the Scan step, and every place that set it had just
     /// left that step: a failed scan bounced to Source, a failed import
@@ -73,7 +71,7 @@ struct ImportView: View {
     // Staging, for the import in hand: the player's tag panel over what
     // is staged, and the media-item field boxes under it. Sticky keeps a
     // category's tags or a field's value for the next import; the rest
-    // clear once it lands.
+    // clear when Import is pressed.
     @State private var tagging: ImportTagging
     @State private var showConfigure = false
     private var staging: StagingDraft {
@@ -85,10 +83,7 @@ struct ImportView: View {
         nonmutating set { tagging.boxes = newValue }
     }
 
-    // Running
-    @State private var run: ImportRun?
-    private var progress: (current: Int, total: Int)? { run?.progress }
-    @State private var finished: FinishedSummary?
+    private var queue: ImportQueue { app.importQueue(for: model.libraryID) }
     /// The item-scope fields, read once per reload. They were read from
     /// the database inside `body`, once per staging box per render, and
     /// this view re-renders on every keystroke in any of its fields.
@@ -124,16 +119,21 @@ struct ImportView: View {
             switch step {
             case .source: sourceStep
             case .scan: scanStep
-            case .review, .importing: reviewStep
+            case .review: reviewStep
+            }
+            if !queue.entries.isEmpty {
+                ImportQueueList(queue: queue, onRetry: retry)
             }
         }
         .frame(minWidth: 900, minHeight: 560)
         .background(Theme.Surface.content)
         .task {
             tagging.onVocabularyChanged = { [model] in model.refresh(.vocabulary) }
+            seenSettled = Set(queue.settledIDs)
             await reload()
             scanInitialSource()
         }
+        .onChange(of: queue.settledIDs) { _, ids in importsSettled(ids) }
         .onChange(of: model.vocabulary, initial: true) { showVocabulary() }
         .onChange(of: model.tagAliases) { showVocabulary() }
         .onChange(of: tagging.failure) { _, failure in
@@ -152,22 +152,6 @@ struct ImportView: View {
                 boxes: Bindable(tagging).boxes,
                 fields: itemFields,
                 onSave: { _ in tagging.saveBoxes() })
-        }
-        .sheet(item: $finished) { summary in
-            FinishedSheet(
-                title: summary.title,
-                summary: summary.text,
-                onMore: {
-                    finished = nil
-                    step = step.afterImportMore
-                },
-                onOpen: {
-                    // The library window is behind this one, and its grid
-                    // already has the new items: close Import to show it.
-                    // It used to close only this sheet.
-                    finished = nil
-                    dismiss()
-                })
         }
         .onDisappear { scanTask?.cancel() }
     }
@@ -307,9 +291,6 @@ struct ImportView: View {
                 stageRail
             }
             footer
-        }
-        .overlay {
-            if step == .importing { runningOverlay }
         }
     }
 
@@ -518,6 +499,7 @@ struct ImportView: View {
                                 candidate: candidate,
                                 probe: probes[candidate.relativePath],
                                 isSelected: selection.paths.contains(candidate.relativePath),
+                                isImporting: claimed.contains(candidate.relativePath),
                                 measure: measurer(of: candidate.relativePath),
                                 onToggle: {
                                     guard !candidate.isKnown else { return }
@@ -536,7 +518,7 @@ struct ImportView: View {
 
     private var stageRail: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text("Applies to every selected file in this import. Sticky keeps a category's tags or a field's value for the next one; the rest clear once it lands.")
+            Text("Applies to every selected file in this import. Sticky keeps a category's tags or a field's value for the next one; the rest clear when you press Import.")
                 .font(Theme.ui(11))
                 .foregroundStyle(Theme.Text.meta)
                 .fixedSize(horizontal: false, vertical: true)
@@ -610,9 +592,14 @@ struct ImportView: View {
                 Text("\(outcome.newCount) new")
                     .font(Theme.mono(11))
                     .foregroundStyle(Theme.Status.green)
-                Text("\(outcome.knownCount) already in library")
+                Text("\(outcome.candidates.count { $0.isKnown && !claimed.contains($0.relativePath) }) already in library")
                     .font(Theme.mono(11))
                     .foregroundStyle(Theme.Text.meta)
+                if !claimed.isEmpty {
+                    Text("\(claimed.count) importing")
+                        .font(Theme.mono(11))
+                        .foregroundStyle(Theme.Status.blue)
+                }
                 if outcome.removedCount > 0 {
                     Text("\(outcome.removedCount) removed")
                         .font(Theme.mono(11))
@@ -633,54 +620,15 @@ struct ImportView: View {
                 beginImport()
             }
             .buttonStyle(PrimaryButtonStyle())
-            // Off while ANY run is live, not just while the overlay shows:
-            // "Run in background" left it armed, and a second press
-            // imported the same files again.
-            .disabled(selection.paths.isEmpty || run?.isRunning == true)
+            // On while others run: their files are claimed and no longer
+            // in the selection, so a second press cannot repeat them.
+            .disabled(selection.paths.isEmpty)
         }
         .padding(.horizontal, 14)
         .frame(height: 62)
         .background(Theme.Surface.toolbar)
         .overlay(alignment: .top) {
             Rectangle().fill(Theme.Border.standard).frame(height: 1)
-        }
-    }
-
-    /// Running is not modal, but it starts that way: a long import must
-    /// not hold a window hostage, and a short one should not make you go
-    /// looking for it.
-    private var runningOverlay: some View {
-        ZStack {
-            Color.black.opacity(0.55)
-            VStack(alignment: .leading, spacing: 12) {
-                Text("Importing")
-                    .font(Theme.ui(Theme.TypeScale.dialogTitle, .semibold))
-                    .foregroundStyle(Theme.Text.primary)
-                if let progress {
-                    ThemeProgressBar.determinate(progress.current, of: progress.total, running: true)
-                    Text("\(progress.current) of \(progress.total) probed and inserted")
-                        .font(Theme.mono(11))
-                        .foregroundStyle(Theme.Text.quaternary)
-                } else {
-                    // Started, no count yet: the same bar, working.
-                    ThemeProgressBar.indeterminate(running: true)
-                }
-                HStack(spacing: 9) {
-                    Spacer()
-                    Button("Cancel") { cancelImport() }
-                        .buttonStyle(SecondaryButtonStyle(compact: true))
-                    Button("Run in background") {
-                        step = .review
-                    }
-                    .buttonStyle(SecondaryButtonStyle(compact: true))
-                }
-            }
-            .padding(18)
-            .frame(width: 420)
-            .background(
-                RoundedRectangle(cornerRadius: Theme.Radius.window)
-                    .fill(Theme.Surface.dialog)
-                    .stroke(Theme.Border.raised, lineWidth: 1))
         }
     }
 
@@ -757,6 +705,7 @@ struct ImportView: View {
         step = .scan
         scanTask?.cancel()
         let service = model.service
+        let began = Date()
         scanTask = Task {
             do {
                 // The folder is listed where it is: by the library's
@@ -765,7 +714,7 @@ struct ImportView: View {
                 guard !Task.isCancelled else { return }
                 let saved = (try? await service.importBoxes()) ?? []
                 guard !Task.isCancelled else { return }
-                outcome = result
+                show(scan: result, of: source, begunAt: began)
                 boxes = saved
                 // Sticky boxes arrive already filled.
                 staging = tagging.stickyDraft()
@@ -810,67 +759,74 @@ struct ImportView: View {
     }
 
     private var importButtonTitle: String {
-        if run?.isRunning == true { return "Importing…" }
-        return selection.paths.isEmpty ? "Nothing selected" : "Import \(selection.paths.count) Files"
+        selection.paths.isEmpty ? "Nothing selected" : "Import \(selection.paths.count) Files"
     }
 
+    /// Hands the ticked files and what is staged to the queue, and leaves
+    /// the window ready for the next folder.
     private func beginImport() {
-        guard let source = selectedSource, run?.isRunning != true else { return }
-        let service = model.service
-        let imported = selection.paths
+        guard let source = selectedSource, !selection.paths.isEmpty else { return }
+        let paths = selection.paths
         let sent = staging
+        let payload = sent.payload
+        queue.add(
+            sourceID: source.id, title: ImportQueue.title(for: paths, sourceName: source.name),
+            paths: paths, staging: payload.isEmpty ? nil : payload,
+            run: ImportRun(service: model.service))
+        showScan()
+        if let outcome { selection.afterImport(paths, updated: outcome) }
+        // Sticky boxes keep their values for the next import; the rest
+        // were this one's.
+        tagging.persistSticky(from: sent)
+        staging = tagging.stickyDraft()
+    }
 
-        // A library whose jobs cannot be started says so in the run's
-        // own result, which brings the window back to Review.
-        let run = ImportRun(service: service)
-        self.run = run
-        step = .importing
-        run.start(sourceID: source.id, preparing: {
-            let payload = sent.payload
-            return [ImportRun.Group(paths: imported.sorted(), staging: payload.isEmpty ? nil : payload)]
-        }) { result in
-            let tally = result.tally
-            // Sticky boxes keep their values for the next import.
-            tagging.persistSticky(from: sent)
-            let extensionSkips = outcome?.skippedByExtension.values.reduce(0, +) ?? 0
-            var lines = [
-                "\(tally.inserted) media items inserted",
-                "\(tally.skipped) skipped — already in library",
-                "\(extensionSkips) skipped — extension not enabled",
-            ]
-            if result.cancelled { lines.append("stopped before the rest") }
-            lines += result.failures.map { "failed: \($0)" }
-            finished = FinishedSummary(
-                title: result.cancelled ? "Import cancelled"
-                    : result.failures.isEmpty ? "Import finished" : "Import finished with errors",
-                text: lines.joined(separator: "\n"))
-            step = .review
-            // Import finishing is a worker signal: new rows want hashes
-            // and thumbnails.
-            app.signalMaintenance(for: model.libraryID)
-            // The scan on screen is updated in place — a rescan threw away
-            // every tick and staged value typed since, and a folder ticked
-            // for the next import while this one ran in the background is
-            // kept. What went in is known now; a cancelled or failed run
-            // rescans instead, since what landed is not known here.
-            guard !result.cancelled, result.failures.isEmpty else {
-                if let selectedSource { beginScan(selectedSource) }
-                return
-            }
-            let updated = outcome?.markingKnown(imported)
-            outcome = updated
-            if let updated { selection.afterImport(imported, updated: updated) }
-            // The boxes keep only their sticky values — unless they were
-            // changed since Import was pressed, which is the next import's.
-            if staging == sent { staging = tagging.stickyDraft() }
+    /// A scan just read. What landed while it was being read may be
+    /// missing from it.
+    private func show(scan: ScanOutcome, of source: Source, begunAt began: Date) {
+        scanned = scan.markingKnown(queue.landedPaths(of: source.id, since: began))
+        showScan()
+    }
+
+    private func showScan() {
+        claimed = selectedSource.map { queue.claimedPaths(of: $0.id) } ?? []
+        outcome = scanned?.markingKnown(claimed)
+    }
+
+    /// Imports finished behind the window. What went in is known now, and
+    /// everything ticked or staged since is kept. For one that failed or
+    /// was stopped, what landed is not known here: the folder is read
+    /// again.
+    private func importsSettled(_ ids: [UUID]) {
+        let fresh = ids.filter { !seenSettled.contains($0) }.compactMap(queue.entry)
+        seenSettled.formUnion(ids)
+        guard !fresh.isEmpty else { return }
+        Task { await reload() }
+        guard let source = selectedSource else { return }
+        let here = fresh.filter { $0.sourceID == source.id }
+        for entry in here where entry.landed { scanned = scanned?.markingKnown(entry.paths) }
+        showScan()
+        if here.contains(where: { !$0.landed }) { rescanInPlace(source) }
+    }
+
+    private func rescanInPlace(_ source: Source) {
+        let service = model.service
+        let began = Date()
+        Task {
+            guard let result = try? await service.scanSource(sourceID: source.id),
+                  selectedSource?.id == source.id, step == .review
+            else { return }
+            show(scan: result, of: source, begunAt: began)
+            guard let outcome else { return }
+            let known = Set(outcome.candidates.filter(\.isKnown).map(\.relativePath))
+            selection.afterImport(known, updated: outcome)
         }
     }
 
-    /// Stops the whole run — every later folder too — and the job in
-    /// flight between files, so nothing is half-inserted.
-    private func cancelImport() {
-        run?.cancel()
-        step = .review
+    private func retry(_ entry: ImportQueue.Entry) {
+        queue.retry(entry.id, run: ImportRun(service: model.service))
+        showScan()
+        if let outcome { selection.afterImport(entry.paths, updated: outcome) }
     }
 
     private func setSticky(_ box: ImportBox, _ sticky: Bool) {
@@ -943,13 +899,7 @@ private struct FolderTreeRows: View {
     }
 }
 
-private struct FinishedSummary: Identifiable, Equatable {
-    var title: String
-    var text: String
-    var id: String { title + text }
-}
-
-/// The four steps, each with a numbered marker: a check on a green
+/// The three steps, each with a numbered marker: a check on a green
 /// plate for done, the number on amber for the current step, and the
 /// number in an outline for what is still to come — so the position
 /// reads from the markers alone, not from a dot's colour and weight.
@@ -1046,6 +996,8 @@ private struct CandidateRow: View {
     let candidate: ScanCandidate
     let probe: ProbeResult?
     let isSelected: Bool
+    /// In an import that has not finished.
+    let isImporting: Bool
     /// Measures the file, on the Mac that has it.
     let measure: @Sendable () async -> ProbeResult?
     let onToggle: () -> Void
@@ -1066,7 +1018,7 @@ private struct CandidateRow: View {
             .disabled(candidate.isKnown)
             .accessibilityLabel("Import \(candidate.fileName)")
             .accessibilityValue(
-                candidate.isKnown ? "already in library" : isSelected ? "ticked" : "not ticked")
+                isImporting ? "importing" : candidate.isKnown ? "already in library" : isSelected ? "ticked" : "not ticked")
             .accessibilityAddTraits(.isToggle)
             .frame(width: 34, alignment: .leading)
             VStack(alignment: .leading, spacing: 2) {
@@ -1107,7 +1059,11 @@ private struct CandidateRow: View {
     }
 
     @ViewBuilder private var statusPill: some View {
-        if candidate.isKnown {
+        if isImporting {
+            ThemeBadge(
+                text: "importing", fill: Theme.Surface.iconTile,
+                foreground: Theme.Status.blue)
+        } else if candidate.isKnown {
             ThemeBadge(
                 text: "in library", fill: Theme.Surface.iconTile,
                 foreground: Theme.Text.quaternary)
@@ -1201,38 +1157,5 @@ private struct ImportHistoryRow: View {
                 .font(Theme.mono(10))
                 .foregroundStyle(Theme.Text.meta)
         }
-    }
-}
-
-private struct FinishedSheet: View {
-    let title: String
-    let summary: String
-    let onMore: () -> Void
-    let onOpen: () -> Void
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text(title)
-                .font(Theme.ui(Theme.TypeScale.dialogTitle, .semibold))
-                .foregroundStyle(Theme.Text.primary)
-            Text(summary)
-                .font(Theme.mono(11.5))
-                .foregroundStyle(Theme.Text.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-            Text("Thumbnails and content hashes are queued as background jobs and will fill in on their own.")
-                .font(Theme.ui(11.5))
-                .foregroundStyle(Theme.Text.meta)
-                .fixedSize(horizontal: false, vertical: true)
-            HStack(spacing: 9) {
-                Spacer()
-                Button("Import more", action: onMore)
-                    .buttonStyle(SecondaryButtonStyle())
-                Button("Open in Library", action: onOpen)
-                    .buttonStyle(PrimaryButtonStyle())
-            }
-        }
-        .padding(18)
-        .frame(width: 420)
-        .background(Theme.Surface.dialog)
     }
 }

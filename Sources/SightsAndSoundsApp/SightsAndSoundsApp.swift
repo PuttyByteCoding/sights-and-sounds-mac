@@ -536,6 +536,17 @@ final class AppModel {
     // cancellation only works against the runner that owns the job.
     private var runners: [UUID: JobRunner] = [:]
 
+    /// Each library's imports, held here so that closing the Import
+    /// window neither stops one nor loses the list.
+    @ObservationIgnored private var importQueues: [UUID: ImportQueue] = [:]
+
+    func importQueue(for libraryID: UUID) -> ImportQueue {
+        if let queue = importQueues[libraryID] { return queue }
+        let queue = ImportQueue { [weak self] in self?.signalMaintenance(for: libraryID) }
+        importQueues[libraryID] = queue
+        return queue
+    }
+
     /// App-wide background-task pause, session-only. Runners created
     /// while paused start paused; resuming kicks each runner's drain so
     /// held queues empty without waiting for the next signal.
@@ -687,6 +698,7 @@ final class AppModel {
             return
         }
         runners[id] = nil
+        importQueues[id] = nil
         openHandles[id] = nil
         do {
             try appDatabase?.unregister(id)

@@ -42,6 +42,8 @@ final class ImportRun {
     }
 
     private(set) var running: JobRecord?
+    /// A job of this run has begun, rather than waiting its turn.
+    private(set) var hasStarted = false
     /// Across the whole run: a per-folder import is one job per folder,
     /// and the overlay restarted at "0 of 12" for each with no sense of
     /// the whole.
@@ -50,8 +52,7 @@ final class ImportRun {
     /// per-folder import is one job per folder, and every later folder
     /// used to go ahead after Cancel.
     private(set) var isCancelled = false
-    /// From `start` until the finish callback — what keeps Import from
-    /// being pressed again while a run carries on in the background.
+    /// From `start` until the finish callback.
     private(set) var isRunning = false
 
     private let service: any LibraryService
@@ -67,6 +68,8 @@ final class ImportRun {
 
     /// How often a job's row is read while it runs.
     var pollInterval: Duration = .milliseconds(250)
+    /// And while it waits: twenty imports can be waiting at once.
+    var waitingPollInterval: Duration = .seconds(1)
     /// How many readings in a row may go unanswered — a library on
     /// another Mac, out of reach for a moment — before the run gives up
     /// watching.
@@ -119,8 +122,11 @@ final class ImportRun {
                     }
                     var settled = false
                     var unanswered = 0
+                    var waiting = false
                     while !settled {
-                        try? await Task.sleep(for: pollInterval)
+                        // Cancelled, it settles at once: no need to wait.
+                        try? await Task.sleep(
+                            for: waiting && !isCancelled ? max(pollInterval, waitingPollInterval) : pollInterval)
                         let asked: JobRecord?
                         do {
                             asked = try await service.job(id: record.id)
@@ -132,6 +138,8 @@ final class ImportRun {
                         }
                         guard let row = asked else { break }
                         progress = (completedBefore + row.progressCurrent, total)
+                        waiting = row.state == .queued
+                        if !waiting { hasStarted = true }
                         switch row.state {
                         case .queued, .running: break
                         case .succeeded, .failed, .cancelled:
@@ -152,6 +160,13 @@ final class ImportRun {
             if isCancelled { outcome.cancelled = true }
             isRunning = false
             onFinish(outcome)
+        }
+    }
+
+    /// Until its first job is in the library's queue, or it is over.
+    func untilQueued() async {
+        while running == nil, isRunning, !Task.isCancelled {
+            try? await Task.sleep(for: .milliseconds(20))
         }
     }
 
