@@ -9,8 +9,9 @@ public protocol QueueManaging: Sendable {
     /// The newest jobs, newest first, and whether the queue is paused.
     func jobLane(limit: Int) async throws -> JobLane
 
-    /// Move a queued job ahead of the others waiting. It changes what
-    /// starts next, never what stops.
+    /// Move a queued job ahead of the others waiting, and start the
+    /// queue if nothing is running it. It changes what starts next,
+    /// never what stops, and a paused queue stays paused.
     func moveJobToFront(id: UUID) async throws
 
     /// Queue a failed or finished job's work again, as a job of its
@@ -26,7 +27,8 @@ public protocol QueueManaging: Sendable {
     func clearFailedJobs() async throws
 
     /// Hold the queue — the running job finishes, nothing new starts —
-    /// or let it go again.
+    /// or let it go again. Letting go also starts a queue that was not
+    /// paused and that nothing had started.
     func setQueuePaused(_ paused: Bool) async throws
 
     /// How much each sweep still has to do, and how much it could not.
@@ -96,7 +98,10 @@ extension LocalLibraryService {
     }
 
     public func moveJobToFront(id: UUID) async throws {
-        _ = try await queue().runNext(id)
+        let runner = try queue()
+        _ = try await runner.runNext(id)
+        // Jobs an earlier session left have nothing running them.
+        await runner.startDraining()
     }
 
     public func retryJob(id: UUID) async throws {

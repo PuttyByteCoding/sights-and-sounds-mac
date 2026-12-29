@@ -44,6 +44,38 @@ struct BackgroundTasksView: View {
 
         var running: JobRecord? { jobs.first { $0.state == .running } }
         var queued: Int { jobs.count { $0.state == .queued } }
+
+        /// What the card's button does for the queue as it stands.
+        enum Control {
+            case pause, resume, start
+
+            var title: String {
+                switch self {
+                case .pause: "Pause"
+                case .resume: "Resume"
+                case .start: "Start"
+                }
+            }
+
+            var help: String {
+                switch self {
+                case .pause: "Hold this library's queue — the running job finishes its current item"
+                case .resume: "Let this library's queue go again"
+                case .start: "Run the jobs waiting in this library's queue"
+                }
+            }
+
+            /// What it asks of the queue: to be held, or let go.
+            var pauses: Bool { self == .pause }
+        }
+
+        /// Start is for jobs waiting on a queue that is not paused and
+        /// runs nothing: those left when the app last quit. Opening a
+        /// library does not start them by itself.
+        var control: Control {
+            if isPaused { return .resume }
+            return running == nil && queued > 0 ? .start : .pause
+        }
     }
 
     enum StateFilter: String, CaseIterable {
@@ -504,9 +536,9 @@ private struct LaneCard: View {
                     .font(Theme.mono(10))
                     .foregroundStyle(Theme.Text.meta)
                 Spacer(minLength: 12)
-                Button(lane.isPaused ? "Resume" : "Pause") { onPause(!lane.isPaused) }
+                Button(lane.control.title) { onPause(lane.control.pauses) }
                     .buttonStyle(SecondaryButtonStyle(compact: true))
-                    .help("Hold this library's queue — the running job finishes its current item")
+                    .help(lane.control.help)
             }
             if let running = lane.running {
                 VStack(alignment: .leading, spacing: 4) {
@@ -526,7 +558,7 @@ private struct LaneCard: View {
                         .foregroundStyle(Theme.Text.meta)
                 }
             } else {
-                Text(lane.isPaused ? "paused · waiting for work" : "no job running")
+                Text(idleText)
                     .font(Theme.ui(11.5))
                     .foregroundStyle(Theme.Text.meta)
             }
@@ -544,6 +576,14 @@ private struct LaneCard: View {
                 .stroke(
                     lane.running != nil ? Theme.Border.activeCard : Theme.Border.standard,
                     lineWidth: 1))
+    }
+
+    private var idleText: String {
+        switch lane.control {
+        case .resume: "paused · waiting for work"
+        case .start: "not started · press Start to run the queue"
+        case .pause: "no job running"
+        }
     }
 
     private var silence: String {

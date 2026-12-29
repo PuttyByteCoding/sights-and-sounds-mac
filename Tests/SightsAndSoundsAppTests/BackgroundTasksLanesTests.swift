@@ -53,6 +53,41 @@ import Testing
         #expect(app.existingRunner(for: ref.id)?.isPaused == true)
     }
 
+    /// Jobs left queued when the app last quit wait with nothing to run
+    /// them: the lane offers Start, and Start runs them.
+    @Test(.timeLimit(.minutes(1)))
+    func jobsLeftFromAnEarlierSessionCanBeStarted() async throws {
+        let app = AppModel()
+        let ref = try register(app, "Left over")
+        app.refresh()
+        let library = try app.library(for: ref.id)
+        let left = JobRecord(kind: ValidationJob.kind)
+        try await library.writer.write { try left.insert($0) }
+
+        let lane = try #require(await BackgroundTasksView.lanes(of: app).first { $0.id == ref.id })
+        #expect(lane.control == .start)
+
+        try await app.service(for: ref.id).setQueuePaused(lane.control.pauses)
+        while try await library.writer.read({ try JobRecord.fetchOne($0, key: left.id)?.state }) != .succeeded {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        let after = try #require(await BackgroundTasksView.lanes(of: app).first { $0.id == ref.id })
+        #expect(after.control == .pause)
+    }
+
+    @Test func aLaneOffersWhatItsQueueNeeds() {
+        let queued = JobRecord(kind: ValidationJob.kind)
+        var running = JobRecord(kind: ValidationJob.kind)
+        running.state = .running
+        func control(_ jobs: [JobRecord], paused: Bool = false) -> BackgroundTasksView.Lane.Control {
+            BackgroundTasksView.Lane(id: UUID(), name: "L", jobs: jobs, isPaused: paused).control
+        }
+        #expect(control([]) == .pause)
+        #expect(control([queued, running]) == .pause)
+        #expect(control([queued]) == .start)
+        #expect(control([queued], paused: true) == .resume)
+    }
+
     /// The lane's jobs are the library's, asked of its service, and what
     /// is done to one from the window is done to the library's queue.
     @Test func aLanesJobsAreSteeredThroughTheService() async throws {
