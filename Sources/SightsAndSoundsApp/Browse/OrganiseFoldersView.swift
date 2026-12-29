@@ -2,7 +2,8 @@ import CoreTransferable
 import SightsAndSoundsKit
 import SwiftUI
 
-/// The files a drag in the Organise window carries. Data with its own
+/// The files a drag in the Organise window carries: one row's, as the
+/// list adds a payload for every other selected row. Data with its own
 /// shape, so a row dragged from another window is not taken for files.
 struct OrganiseFilesDrag: Codable, Transferable, Equatable {
     var organiseItemIDs: [UUID]
@@ -115,7 +116,7 @@ struct OrganiseFoldersView: View {
             onOpen: { Task { await folders.open(folder: row.path) } })
             .dropDestination(for: OrganiseFilesDrag.self) { dropped, _ in
                 targeted = nil
-                let ids = dropped.flatMap(\.organiseItemIDs)
+                let ids = folders.dropped(dropped.flatMap(\.organiseItemIDs))
                 guard !ids.isEmpty, canMove else { return false }
                 Task { await folders.move(ids, to: row.path) }
                 return true
@@ -190,8 +191,8 @@ struct OrganiseFoldersView: View {
                 .foregroundStyle(Theme.Text.meta)
         }
         .contentShape(Rectangle())
-        .draggable(OrganiseFilesDrag(organiseItemIDs: folders.dragged(from: item))) {
-            dragPreview(folders.dragged(from: item).count, item.fileName)
+        .draggable(OrganiseFilesDrag(organiseItemIDs: [item.id])) {
+            dragPreview(folders.draggedCount(from: item), item.fileName)
         }
     }
 

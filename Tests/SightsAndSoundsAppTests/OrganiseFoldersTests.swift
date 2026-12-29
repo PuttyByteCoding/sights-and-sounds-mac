@@ -61,8 +61,9 @@ import Testing
         await f.folders.open(source: f.source.id)
         let items = f.folders.items
         f.folders.selection = [items[2].id, items[0].id]
-        #expect(f.folders.dragged(from: items[0]) == [items[0].id, items[2].id])
-        #expect(f.folders.dragged(from: items[1]) == [items[1].id])
+        #expect(f.folders.dropped([items[0].id]) == [items[0].id, items[2].id])
+        #expect(f.folders.dropped([items[1].id]) == [items[1].id])
+        #expect(f.folders.draggedCount(from: items[0]) == 2 && f.folders.draggedCount(from: items[1]) == 1)
     }
 
     @Test func aDropMovesTheFilesAndTheListFollows() async throws {
@@ -79,6 +80,21 @@ import Testing
         #expect(f.folders.selection.isEmpty, "a file that left is not still selected")
         #expect(f.names() == ["0 Here 1", "1 Empty 0", "2 New 1"])
         #expect(f.folders.status == .notice("1 moved to Empty/New"))
+    }
+
+    /// Dragging a selection hands over a payload for every selected row.
+    /// Each used to carry the whole selection, so 4,000 files were moved
+    /// as 16 million. The status counts the files, once each.
+    @Test func aDraggedSelectionIsEachFileOnce() async throws {
+        let f = try await Fixture((0..<20).map { "f\($0).mp4" })
+        defer { f.tearDown() }
+        await f.folders.open(source: f.source.id)
+        let ids = f.folders.items.map(\.id)
+        f.folders.selection = Set(ids)
+        let dropped = f.folders.dropped(ids + ids)
+        #expect(dropped == ids)
+        await f.folders.move(dropped + dropped, to: "Empty")
+        #expect(f.folders.status == .notice("20 moved to Empty"))
     }
 
     @Test func whatCouldNotBeDoneIsSaid() async throws {

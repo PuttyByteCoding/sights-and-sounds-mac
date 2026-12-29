@@ -63,6 +63,15 @@ import Testing
         #expect(f.exists("a.mp4") && f.exists("b.mp4"))
     }
 
+    /// Asked for twice, a file is moved and counted once.
+    @Test func aFileAskedForTwiceIsOneFile() async throws {
+        let f = try Fixture()
+        defer { f.tearDown() }
+        let outcome = try await f.service.moveItems(
+            [f.a.id, f.b.id, f.a.id, f.b.id], toFolder: "Live", sourceID: f.source.id)
+        #expect(outcome == FolderMoveOutcome(moved: 2))
+    }
+
     @Test func aFileAlreadyThereStaysAndANameTakenIsNotOverwritten() async throws {
         let f = try Fixture()
         defer { f.tearDown() }
