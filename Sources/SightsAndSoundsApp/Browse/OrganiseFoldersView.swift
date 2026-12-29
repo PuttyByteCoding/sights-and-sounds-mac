@@ -36,21 +36,23 @@ struct OrganiseFoldersView: View {
     @State private var targeted: String?
     @State private var newFolderParent: String?
     @State private var newFolderName = ""
+    @State private var treeWidth = AppSettingsStore.shared.current.organiseFoldersWidth
 
     var body: some View {
-        HStack(spacing: 0) {
+        OrganiseSplit(
+            side: .leading, width: $treeWidth,
+            standardWidth: AppSettings.standardOrganiseFoldersWidth,
+            onSettled: { AppSettingsStore.shared.update { $0.organiseFoldersWidth = treeWidth } }
+        ) {
             VStack(spacing: 0) {
                 treeHeader
                 tree
             }
-            .frame(width: 320)
-            .background(Theme.Surface.raised)
-            Rectangle().fill(Theme.Border.standard).frame(width: 1)
+        } rest: {
             VStack(spacing: 0) {
                 filesHeader
                 files
             }
-            .frame(maxWidth: .infinity)
         }
         .task { await openFirstSource() }
         .onChange(of: model.sources) { Task { await openFirstSource() } }
