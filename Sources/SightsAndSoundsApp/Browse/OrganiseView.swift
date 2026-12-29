@@ -109,7 +109,7 @@ struct OrganiseView: View {
             Group {
                 switch (tab, scope) {
                 case (.folders, _):
-                    Text("drag files onto a folder — each move is logged and can be put back")
+                    Text("drag files or a folder onto a folder — each move is logged and can be put back")
                 case (.plan, nil):
                     // Unscoped, the count is the listing's; only this
                     // child follows it.

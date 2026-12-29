@@ -727,6 +727,12 @@ import Testing
         #expect(try await rig.remote.moveItems([rig.a.id], toFolder: "New", sourceID: source).moved == 1)
         #expect(FileManager.default.fileExists(atPath: rig.root.appendingPathComponent("New/a.mp4").path))
         #expect(try await rig.remote.itemsInFolder("New", sourceID: source).map(\.id) == [rig.a.id])
+        _ = try await rig.remote.createFolder(named: "Shows", in: "", sourceID: source)
+        #expect(try await rig.remote.moveFolder("New", into: "Shows", sourceID: source)
+            == MovedFolder(path: "Shows/New", items: 1))
+        #expect(FileManager.default.fileExists(atPath: rig.root.appendingPathComponent("Shows/New/a.mp4").path))
+        #expect(!ServiceRequest.moveFolder(path: "", parent: "", sourceID: source).onlyReads)
+        _ = try await rig.remote.createFolder(named: "New", in: "", sourceID: source)
         await #expect(throws: RemoteError.self) {
             try await rig.remote.createFolder(named: "New", in: "", sourceID: source)
         }

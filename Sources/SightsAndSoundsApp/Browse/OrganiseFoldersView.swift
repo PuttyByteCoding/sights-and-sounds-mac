@@ -2,11 +2,13 @@ import CoreTransferable
 import SightsAndSoundsKit
 import SwiftUI
 
-/// The files a drag in the Organise window carries: one row's, as the
-/// list adds a payload for every other selected row. Data with its own
-/// shape, so a row dragged from another window is not taken for files.
+/// What a drag in the Organise window carries: one row's file, as the
+/// list adds a payload for every other selected row, or a folder. Data
+/// with its own shape, so a row dragged from another window is not taken
+/// for either.
 struct OrganiseFilesDrag: Codable, Transferable, Equatable {
     var organiseItemIDs: [UUID]
+    var folder: OrganiseFolderDrag?
 
     static var transferRepresentation: some TransferRepresentation {
         DataRepresentation(contentType: .data) { payload in
@@ -15,6 +17,12 @@ struct OrganiseFilesDrag: Codable, Transferable, Equatable {
             try JSONDecoder().decode(OrganiseFilesDrag.self, from: data)
         }
     }
+}
+
+/// A dragged folder, and the source it is a folder of.
+struct OrganiseFolderDrag: Codable, Equatable {
+    var path: String
+    var sourceID: UUID
 }
 
 /// Organise ▸ Move files: a source's folders on the left, the open
@@ -108,7 +116,37 @@ struct OrganiseFoldersView: View {
         }
     }
 
-    private func folderRow(_ row: OrganiseFolders.Row) -> some View {
+    /// The source's own row is only dropped on; the folders the app keeps
+    /// for itself stay where they are.
+    @ViewBuilder private func folderRow(_ row: OrganiseFolders.Row) -> some View {
+        if let sourceID = folders.sourceID, Self.canDrag(row.path) {
+            folderTarget(row).draggable(OrganiseFilesDrag(
+                organiseItemIDs: [], folder: OrganiseFolderDrag(path: row.path, sourceID: sourceID))) {
+                dragPreview(1, row.name)
+            }
+        } else {
+            folderTarget(row)
+        }
+    }
+
+    static func canDrag(_ path: String) -> Bool {
+        !path.isEmpty && !LibraryDatabase.isReservedFolder(path)
+    }
+
+    private func take(_ dropped: [OrganiseFilesDrag], into parent: String) -> Bool {
+        guard canMove else { return false }
+        if let folder = dropped.lazy.compactMap(\.folder).first {
+            guard folder.sourceID == folders.sourceID, folder.path != parent else { return false }
+            Task { await folders.moveFolder(folder.path, into: parent) }
+            return true
+        }
+        let ids = folders.dropped(dropped.flatMap(\.organiseItemIDs))
+        guard !ids.isEmpty else { return false }
+        Task { await folders.move(ids, to: parent) }
+        return true
+    }
+
+    private func folderTarget(_ row: OrganiseFolders.Row) -> some View {
         OrganiseFolderRow(
             row: row, isOpen: folders.openFolder == row.path,
             isCollapsed: folders.collapsed.contains(row.path), isTargeted: targeted == row.path,
@@ -116,16 +154,20 @@ struct OrganiseFoldersView: View {
             onOpen: { Task { await folders.open(folder: row.path) } })
             .dropDestination(for: OrganiseFilesDrag.self) { dropped, _ in
                 targeted = nil
-                let ids = folders.dropped(dropped.flatMap(\.organiseItemIDs))
-                guard !ids.isEmpty, canMove else { return false }
-                Task { await folders.move(ids, to: row.path) }
-                return true
+                return take(dropped, into: row.path)
             } isTargeted: { inside in
                 if inside { targeted = row.path } else if targeted == row.path { targeted = nil }
             }
             .contextMenu {
                 Button("Move Selected Files Here") { moveSelection(to: row.path) }
                     .disabled(folders.selection.isEmpty || !canMove)
+                // The same move without a drag: open one folder, then
+                // choose where it goes.
+                Button("Move “\((folders.openFolder as NSString).lastPathComponent)” Here") {
+                    let open = folders.openFolder
+                    Task { await folders.moveFolder(open, into: row.path) }
+                }
+                .disabled(!Self.canDrag(folders.openFolder) || folders.openFolder == row.path || !canMove)
                 Button("New Folder Inside…") { ask(in: row.path) }
             }
     }
@@ -150,7 +192,7 @@ struct OrganiseFoldersView: View {
                 .foregroundStyle(Theme.Text.meta)
             Spacer()
             if folders.isReading || folders.isMoving { ProgressView().controlSize(.small) }
-            if folders.isMoving {
+            if folders.isMovingFiles {
                 Button(folders.isCancelling ? "Cancelling…" : "Cancel Move") { folders.cancelMove() }
                     .buttonStyle(SecondaryButtonStyle(compact: true))
                     .disabled(folders.isCancelling)

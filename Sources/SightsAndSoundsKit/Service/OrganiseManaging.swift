@@ -37,6 +37,10 @@ public protocol OrganiseManaging: Sendable {
         _ itemIDs: [UUID], toFolder path: String, sourceID: UUID, sessionID: UUID
     ) async throws -> FolderMoveOutcome
 
+    /// Move a folder into another of its own source ("" is the source
+    /// itself), with everything in it, as one run in the history.
+    func moveFolder(_ path: String, into parent: String, sourceID: UUID) async throws -> MovedFolder
+
     /// How many jobs of one kind are queued or running, and whether the
     /// queue is paused. With `startingQueue`, a queue that has such jobs
     /// waiting and is not running is started; a paused one stays paused.
@@ -120,6 +124,10 @@ extension LocalLibraryService {
     ) async throws -> FolderMoveOutcome {
         try library.moveItems(
             itemIDs, toFolder: path, sourceID: sourceID, sessionID: sessionID, fileAccess: fileAccess)
+    }
+
+    public func moveFolder(_ path: String, into parent: String, sourceID: UUID) async throws -> MovedFolder {
+        try library.moveFolder(path, into: parent, sourceID: sourceID, fileAccess: fileAccess)
     }
 
     public func jobQueue(kind: String, startingQueue: Bool) async throws -> JobQueueState {
