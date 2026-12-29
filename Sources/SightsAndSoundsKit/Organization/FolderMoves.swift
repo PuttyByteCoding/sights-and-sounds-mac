@@ -130,7 +130,7 @@ extension LibraryDatabase {
 
     /// Move items' files into a folder of their own source, as one run in
     /// Move history. One that cannot be moved is said, and the rest are
-    /// still done.
+    /// still done. One asked for more than once is moved once.
     public func moveItems(
         _ itemIDs: [UUID], toFolder requested: String, sourceID: UUID,
         fileAccess: any FileAccess = LiveFileAccess()
@@ -142,7 +142,8 @@ extension LibraryDatabase {
         _ = try root(ofSource: sourceID, holding: folder, fileAccess: fileAccess)
         var outcome = FolderMoveOutcome()
         let sessionID = UUID()
-        for itemID in itemIDs {
+        var seen: Set<UUID> = []
+        for itemID in itemIDs where seen.insert(itemID).inserted {
             guard let item = try writer.read({ try MediaItem.fetchOne($0, key: itemID) }) else {
                 outcome.failures.append("\(MoveError.itemNotFound)")
                 continue

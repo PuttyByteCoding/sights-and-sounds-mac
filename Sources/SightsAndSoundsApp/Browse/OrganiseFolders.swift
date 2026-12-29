@@ -101,14 +101,30 @@ final class OrganiseFolders {
         return rows
     }
 
-    /// What dragging a file takes along: every selected file when it is
-    /// one of them, and itself alone when it is not.
-    func dragged(from item: MediaItem) -> [UUID] {
-        guard selection.contains(item.id) else { return [item.id] }
-        return items.map(\.id).filter(selection.contains)
+    /// The files a drop moves, once each: every selected file when a
+    /// dragged one is among them, and only what was dragged when none is.
+    /// The list hands over a payload for each selected row, so a payload
+    /// names its own row and the selection is worked out here.
+    func dropped(_ ids: [UUID]) -> [UUID] {
+        var files = Set(ids)
+        if !files.isDisjoint(with: selection) { files.formUnion(selection) }
+        let listed = items.map(\.id).filter(files.contains)
+        files.subtract(listed)
+        // What another folder's list held, in the order it came.
+        return listed + Self.once(ids.filter(files.contains))
     }
 
-    func move(_ ids: [UUID], to folder: String) async {
+    func draggedCount(from item: MediaItem) -> Int {
+        selection.contains(item.id) ? selection.count : 1
+    }
+
+    private static func once(_ ids: [UUID]) -> [UUID] {
+        var seen: Set<UUID> = []
+        return ids.filter { seen.insert($0).inserted }
+    }
+
+    func move(_ requested: [UUID], to folder: String) async {
+        let ids = Self.once(requested)
         guard let sourceID, !ids.isEmpty, !isMoving else { return }
         isMoving = true
         defer { isMoving = false }
