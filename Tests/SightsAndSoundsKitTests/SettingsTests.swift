@@ -400,6 +400,26 @@ import Testing
     }
 }
 
+/// The Organise window's two dividers stay where they were dragged,
+/// and a damaged width cannot hide a column.
+@Suite struct OrganiseDividerSettingsTests {
+    @Test func theOrganiseDividersAreKept() throws {
+        let absent = try JSONDecoder().decode(AppSettings.self, from: Data("{}".utf8))
+        #expect(absent.organiseFoldersWidth == 320)
+        #expect(absent.organisePlanWidth == 300)
+        var settings = AppSettings()
+        settings.organiseFoldersWidth = 610
+        settings.organisePlanWidth = 450
+        let kept = try JSONDecoder().decode(AppSettings.self, from: JSONEncoder().encode(settings))
+        #expect(kept.organiseFoldersWidth == 610)
+        #expect(kept.organisePlanWidth == 450)
+        let damaged = try JSONDecoder().decode(
+            AppSettings.self, from: Data(#"{"organiseFoldersWidth": -5, "organisePlanWidth": "wide"}"#.utf8))
+        #expect(damaged.organiseFoldersWidth == 220)
+        #expect(damaged.organisePlanWidth == 300)
+    }
+}
+
 /// The Tag Analysis rail's width — dragged wider to make the preview
 /// bigger, and kept between launches like the player's rail.
 @Suite struct TagAnalysisRailWidthTests {
