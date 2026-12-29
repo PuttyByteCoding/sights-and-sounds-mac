@@ -83,6 +83,30 @@ import Testing
         #expect(try f.kinds(.queued).contains(ContentHashJob.kind), "a queued job was cleared with the finished")
     }
 
+    /// Jobs an earlier session left queued have nothing running them.
+    /// Run next on one starts the queue, not only reorders it.
+    @Test(.timeLimit(.minutes(1)))
+    func runNextStartsAQueueNothingHadStarted() async throws {
+        let f = try await Fixture(paused: false)
+        let left = try await f.runner.enqueue(ValidationJob.self)
+        #expect(try await f.service.job(id: left.id)?.state == .queued)
+
+        try await f.service.moveJobToFront(id: left.id)
+        while try await f.service.job(id: left.id)?.state != .succeeded {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+    }
+
+    /// A paused queue stays held: Run next only reorders it.
+    @Test func runNextLeavesAPausedQueuePaused() async throws {
+        let f = try await Fixture()
+        let held = try await f.runner.enqueue(ValidationJob.self)
+        try await f.service.moveJobToFront(id: held.id)
+        // Joins the drain Run next started, if it started one.
+        try await f.runner.runPending()
+        #expect(try await f.service.job(id: held.id)?.state == .queued)
+    }
+
     @Test func eachSweepQueuesItsOwnJobsOnce() async throws {
         let f = try await Fixture()
         for kind in SweepKind.allCases {

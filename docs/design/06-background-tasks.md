@@ -108,10 +108,11 @@ Inspector 322 pt: kind, what it is doing, timeline, error block on `#0F0C07` wit
 |---|---|
 | Filters | `All` · `Active` · `Failed` · `Finished` |
 | Headline | `<n> running · <n> queued · <n> failed` |
-| Pause buttons | `Pause all workers` / `Resume all workers` · lane: `Pause` / `Resume` |
+| Pause buttons | `Pause all workers` / `Resume all workers` · lane: `Pause` / `Resume`, or `Start` when jobs are waiting on a queue nothing is running |
 | Paused banner | `Background tasks are paused — queued work waits, the running job finishes.` *(existing)* |
 | Pause help | `Hold the queues — the running job finishes, nothing new starts` *(existing)* |
 | Pause toast | `Workers paused — running jobs finish their current item first` |
+| Lane, not started | `not started · press Start to run the queue` |
 | Lane, idle | `no job running` · `waiting for work` · `no queue` |
 | Cancel toasts | `Cancelling after the current item` / `Removed from the queue` |
 | Clear finished | `Finished jobs cleared from the list` |
