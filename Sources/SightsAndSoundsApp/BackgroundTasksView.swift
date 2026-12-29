@@ -122,7 +122,11 @@ struct BackgroundTasksView: View {
             Spacer()
             Button("Clear finished") { clearFinished() }
                 .buttonStyle(SecondaryButtonStyle(compact: true))
-                .help("Removes succeeded and cancelled rows. Failed jobs stay — their evidence is the point.")
+                .help("Removes succeeded and cancelled rows. Failed jobs stay until Clear failed.")
+            Button("Clear failed") { clearFailed() }
+                .buttonStyle(SecondaryButtonStyle(compact: true))
+                .help("Removes every failed row and its error, in all the libraries listed. "
+                    + "A job cleared here can no longer be retried from the list.")
             Button(app.tasksPaused ? "Resume all workers" : "Pause all workers") {
                 let paused = !app.tasksPaused
                 app.setTasksPaused(paused)
@@ -312,13 +316,38 @@ struct BackgroundTasksView: View {
     }
 
     private func clearFinished() {
+        clear("Finished jobs cleared from the list") { try await $0.clearFinishedJobs() }
+    }
+
+    private func clearFailed() {
+        clear("Failed jobs cleared from the list") { try await $0.clearFailedJobs() }
+    }
+
+    private func clear(
+        _ done: String, _ body: @escaping @Sendable (any LibraryService) async throws -> Void
+    ) {
         Task {
-            for lane in lanes {
-                try? await app.service(for: lane.id).clearFinishedJobs()
-            }
+            let refused = await Self.clear(lanes, service: { try app.service(for: $0) }, body)
             await refresh()
-            show("Finished jobs cleared from the list")
+            show(refused.isEmpty ? done : "Could not clear the jobs of \(refused.formatted(.list(type: .and)))")
         }
+    }
+
+    /// Clears each library's rows, and returns the names of those that
+    /// could not do it: one that does not answer stops none of the others.
+    static func clear(
+        _ lanes: [Lane], service: (UUID) throws -> any LibraryService,
+        _ body: @Sendable (any LibraryService) async throws -> Void
+    ) async -> [String] {
+        var refused: [String] = []
+        for lane in lanes {
+            do {
+                try await body(try service(lane.id))
+            } catch {
+                refused.append(lane.name)
+            }
+        }
+        return refused
     }
 
     private func setLanePaused(_ lane: Lane, _ paused: Bool) {

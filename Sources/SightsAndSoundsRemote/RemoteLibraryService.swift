@@ -619,6 +619,7 @@ public final class RemoteLibraryService: LibraryService, @unchecked Sendable {
     public func moveJobToFront(id: UUID) async throws { try await tell(.moveJobToFront(id: id)) }
     public func retryJob(id: UUID) async throws { try await tell(.retryJob(id: id)) }
     public func clearFinishedJobs() async throws { try await tell(.clearFinishedJobs) }
+    public func clearFailedJobs() async throws { try await tell(.clearFailedJobs) }
     public func setQueuePaused(_ paused: Bool) async throws { try await tell(.setQueuePaused(paused: paused)) }
     public func sweepStatuses() async throws -> [SweepKind: SweepStatus] { try await ask(.sweepStatuses) }
     public func startSweep(_ kind: SweepKind, after preparation: SweepPreparation) async throws {

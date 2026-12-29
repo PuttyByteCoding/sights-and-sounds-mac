@@ -239,7 +239,7 @@ follow. Full context, locked decisions and the 11-phase plan live in
     failure's full error and payload, and pause per lane as well as
     globally. `Run next` reorders a queue and never pre-empts; Retry files
     a new row and leaves the failure in place; Clear finished keeps
-    failures.
+    failures, and Clear failed removes them.
   - Spec 07, Review: duplicates, the delete list and playback issues in
     one window, because all three are a flagged queue with evidence and a
     batch confirm. The purge count becomes a reviewable list (and

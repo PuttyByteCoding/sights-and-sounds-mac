@@ -15,7 +15,8 @@ public enum RemoteProtocol {
     ///
     /// 1 · Browse and the player.
     /// 2 · Every window of a library, Background Tasks and Settings.
-    public static let version = 2
+    /// 3 · Clear failed, in Background Tasks.
+    public static let version = 3
 
     public enum Kind {
         public static let hello: UInt8 = 1

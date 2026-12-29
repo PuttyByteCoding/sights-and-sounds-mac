@@ -139,13 +139,25 @@ public actor JobRunner {
 
     /// Drop the finished-and-uninteresting rows: succeeded and cancelled.
     /// **Failed rows survive** — their evidence is the entire point of
-    /// keeping them.
+    /// keeping them, until `deleteFailed()` is asked for by name.
     @discardableResult
     public func deleteFinished() throws -> Int {
         try library.writer.write { db in
             try db.execute(
                 sql: "DELETE FROM job WHERE state IN (?, ?)",
                 arguments: [JobState.succeeded.rawValue, JobState.cancelled.rawValue])
+            return db.changesCount
+        }
+    }
+
+    /// Drop the failed rows, with their errors: the ones the person has
+    /// read and is done with. A retry is a row of its own, so one that is
+    /// waiting or running is not touched.
+    @discardableResult
+    public func deleteFailed() throws -> Int {
+        try library.writer.write { db in
+            try db.execute(
+                sql: "DELETE FROM job WHERE state = ?", arguments: [JobState.failed.rawValue])
             return db.changesCount
         }
     }
