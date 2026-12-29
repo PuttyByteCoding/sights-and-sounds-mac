@@ -354,6 +354,12 @@ struct OrganiseView: View {
                 .buttonStyle(PrimaryButtonStyle())
                 .frame(maxWidth: .infinity)
                 .disabled(applying || movesPending || !planner.isCurrent || planner.plan.movableCount == 0 || !planner.validationErrors.isEmpty)
+                if movesPending {
+                    Button("Cancel Moves") { cancelMoves() }
+                        .buttonStyle(SecondaryButtonStyle(compact: true))
+                        .frame(maxWidth: .infinity)
+                        .help("Stop after the file being moved now. What has moved stays moved; Move history can put it back")
+                }
                 Text("Runs as a background job. Each move is logged individually, so a bad template is one session to put back rather than a restore from backup.")
                     .font(Theme.ui(10.5))
                     .foregroundStyle(Theme.Text.meta)
@@ -545,6 +551,17 @@ struct OrganiseView: View {
                 applying = false
                 status = .error("Could not queue the moves: \(error)")
             }
+        }
+    }
+
+    private func cancelMoves() {
+        let service = model.service
+        Task {
+            do {
+                try await service.cancelQueuedMoves()
+                status = .notice("Moves cancelled — what had already moved is in Move history")
+            } catch { status = .error("Could not cancel the moves: \(error)") }
+            await readMoveQueue()
         }
     }
 

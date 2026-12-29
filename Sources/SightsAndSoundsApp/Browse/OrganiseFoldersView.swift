@@ -150,6 +150,12 @@ struct OrganiseFoldersView: View {
                 .foregroundStyle(Theme.Text.meta)
             Spacer()
             if folders.isReading || folders.isMoving { ProgressView().controlSize(.small) }
+            if folders.isMoving {
+                Button(folders.isCancelling ? "Cancelling…" : "Cancel Move") { folders.cancelMove() }
+                    .buttonStyle(SecondaryButtonStyle(compact: true))
+                    .disabled(folders.isCancelling)
+                    .help("Stop after the files being moved now. What has moved stays moved; Move history can put it back")
+            }
         }
         .padding(.horizontal, 14)
         .frame(height: 44)

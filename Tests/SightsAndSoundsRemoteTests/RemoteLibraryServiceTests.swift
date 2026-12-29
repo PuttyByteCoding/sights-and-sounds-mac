@@ -1038,7 +1038,7 @@ import Testing
         #expect(ServiceRequest.folderCounts(sourceID: UUID(), readingDisk: true).onlyReads)
         #expect(ServiceRequest.itemsInFolder(path: "", sourceID: UUID()).onlyReads)
         #expect(!ServiceRequest.createFolder(name: "x", parent: "", sourceID: UUID()).onlyReads)
-        #expect(!ServiceRequest.moveItems(itemIDs: [], folder: "", sourceID: UUID()).onlyReads)
+        #expect(!ServiceRequest.moveItems(itemIDs: [], folder: "", sourceID: UUID(), sessionID: UUID()).onlyReads)
         #expect(!ServiceRequest.revertMove(logID: UUID()).onlyReads)
         #expect(!ServiceRequest.revertMoveSession(sessionID: UUID()).onlyReads)
     }

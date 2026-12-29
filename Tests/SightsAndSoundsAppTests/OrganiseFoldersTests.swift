@@ -97,6 +97,30 @@ import Testing
         #expect(f.folders.status == .notice("20 moved to Empty"))
     }
 
+    /// Cancel finishes the few files in hand and asks for no more. What
+    /// moved is one run in the history.
+    @Test func aCancelledMoveStopsAndTheRestStay() async throws {
+        let f = try await Fixture((0..<25).map { "f\($0).mp4" })
+        defer { f.tearDown() }
+        await f.folders.open(source: f.source.id)
+        let asking = "moveItems(_:toFolder:sourceID:sessionID:)"
+        f.stub.holdAnswer(asking, by: .milliseconds(300))
+        let ids = f.folders.items.map(\.id)
+        let move = Task { await f.folders.move(ids, to: "Empty") }
+        while f.stub.calls(asking) == 0 { try await Task.sleep(for: .milliseconds(5)) }
+        #expect(f.folders.status == .notice("Moving 25 files to Empty… 0 done"))
+        f.folders.cancelMove()
+        await move.value
+        #expect(f.folders.status == .notice("Cancelled · 10 moved to Empty · 15 left where they were"))
+        #expect(f.folders.items.count == 15 && !f.folders.isMoving && !f.folders.isCancelling)
+
+        // Not left cancelled: the rest go in one run, over two askings.
+        await f.folders.move(f.folders.items.map(\.id), to: "Empty")
+        #expect(f.folders.status == .notice("15 moved to Empty"))
+        #expect(f.stub.calls(asking) == 3)
+        #expect(try await f.stub.moveSessions().map(\.logs.count).sorted() == [10, 15])
+    }
+
     @Test func whatCouldNotBeDoneIsSaid() async throws {
         let f = try await Fixture(["a.mp4"])
         defer { f.tearDown() }

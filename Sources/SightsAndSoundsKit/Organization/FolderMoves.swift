@@ -28,6 +28,14 @@ public struct FolderMoveOutcome: Codable, Equatable, Sendable {
         self.alreadyThere = alreadyThere
         self.failures = failures
     }
+
+    /// Take in what a later part of the same run came to.
+    public mutating func add(_ other: FolderMoveOutcome) {
+        moved += other.moved
+        renamed += other.renamed
+        alreadyThere += other.alreadyThere
+        failures += other.failures
+    }
 }
 
 public enum FolderError: Error, CustomStringConvertible, Equatable {
@@ -132,7 +140,7 @@ extension LibraryDatabase {
     /// Move history. One that cannot be moved is said, and the rest are
     /// still done. One asked for more than once is moved once.
     public func moveItems(
-        _ itemIDs: [UUID], toFolder requested: String, sourceID: UUID,
+        _ itemIDs: [UUID], toFolder requested: String, sourceID: UUID, sessionID: UUID = UUID(),
         fileAccess: any FileAccess = LiveFileAccess()
     ) throws -> FolderMoveOutcome {
         let folder = MediaPath.normalize(requested)
@@ -141,7 +149,6 @@ extension LibraryDatabase {
         }
         _ = try root(ofSource: sourceID, holding: folder, fileAccess: fileAccess)
         var outcome = FolderMoveOutcome()
-        let sessionID = UUID()
         var seen: Set<UUID> = []
         for itemID in itemIDs where seen.insert(itemID).inserted {
             guard let item = try writer.read({ try MediaItem.fetchOne($0, key: itemID) }) else {
