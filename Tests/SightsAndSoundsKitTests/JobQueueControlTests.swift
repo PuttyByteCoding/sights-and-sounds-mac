@@ -76,6 +76,29 @@ import Testing
         #expect(left[0].state == .failed)
     }
 
+    /// Clear failed takes the failures and nothing else: not what
+    /// finished, and never work still waiting.
+    @Test func clearFailedTakesOnlyFailures() async throws {
+        let library = try LibraryDatabase.openInMemory()
+        let runner = JobRunner(library: library)
+        await runner.register(ValidationJob.self)
+        _ = try await runner.enqueue(ValidationJob.self)
+        _ = try await runner.enqueue(FailingJob.self)
+        _ = try await runner.enqueue(FailingJob.self)
+        try await runner.runPending()
+        let cancelled = try await runner.enqueue(ValidationJob.self)
+        await runner.requestCancel(cancelled.id)
+        // A retried failure waits as a row of its own, and is kept.
+        let waiting = try await runner.enqueue(FailingJob.self)
+
+        let removed = try await runner.deleteFailed()
+        #expect(removed == 2)
+        let left = try await library.writer.read { try JobRecord.fetchAll($0) }
+        #expect(left.map(\.state.rawValue).sorted() == ["cancelled", "queued", "succeeded"])
+        #expect(left.contains { $0.id == waiting.id })
+        #expect(try await runner.deleteFailed() == 0)
+    }
+
     /// Pause is per runner, and it is not cancel: the running job
     /// finishes, queued work waits, enqueues still land.
     @Test func pauseHoldsTheQueueWithoutLosingIt() async throws {

@@ -74,6 +74,7 @@ per-lane pause. Plus tokens.
 | Change | Why | Where |
 |---|---|---|
 | `deleteFinished()` — drop `succeeded`/`cancelled` records | "Clear finished" has nothing to call. Failed rows survive it; their evidence is the point. | `Jobs/JobRunner` |
+| `deleteFailed()` — drop `failed` records | "Clear failed": a button of its own, for failures that have been read and are done with. | `Jobs/JobRunner` |
 | `retry(_ jobID:)` — re-enqueue the same kind and payload as a new record | Retrying must not rewrite history: the failure stays in the list, the retry is a new row. | `Jobs/JobRunner` |
 | `priority: Int` on `JobRecord` (default 0), `ORDER BY priority DESC, createdAt` in the queue read | "Run next" needs somewhere to write. **Decided Aug 2026: build it.** Run next sets the priority above the current maximum among queued rows rather than to a fixed number, so two Run nexts in a row keep their relative order. Priority never pre-empts a *running* job — the runner is serialized, and a job that is already writing finishes. | `Jobs/JobRecord`, `JobRunner.runPending` |
 | Per-runner paused state readable from the view | The lane's Pause/Resume needs the truth per library, not the app-wide flag. | `Jobs/JobRunner` |
@@ -85,7 +86,7 @@ where the cached summary is already being written (`01`, model change).
 ## Layout
 
 Window `1240 × 838`. Toolbar: state segmented control (**All / Active / Failed / Finished**),
-a mono headline count, **Clear finished**, **Pause all workers**. Paused banner below it on
+a mono headline count, **Clear finished**, **Clear failed**, **Pause all workers**. Paused banner below it on
 `#2A2118` with a `#4A3C24` rule.
 
 Lane cards, one row, `#151209` on a `#4A3C24` border while running: status dot (amber and
@@ -114,6 +115,8 @@ Inspector 322 pt: kind, what it is doing, timeline, error block on `#0F0C07` wit
 | Lane, idle | `no job running` · `waiting for work` · `no queue` |
 | Cancel toasts | `Cancelling after the current item` / `Removed from the queue` |
 | Clear finished | `Finished jobs cleared from the list` |
+| Clear failed | `Failed jobs cleared from the list` |
+| Either, when a library could not | `Could not clear the jobs of <library>` |
 | Inspector actions | `Cancel job` · `Run next` · `Remove from queue` · `Retry` · `Copy error` · `Run again` |
 | Run next toast | `Moved to the front of this library's queue` |
 | No selection | `Select a job to see its timeline, payload and any error.` |

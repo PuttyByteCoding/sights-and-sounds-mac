@@ -175,6 +175,7 @@ public enum ServiceRequest: Codable, Equatable, Sendable {
     case moveJobToFront(id: UUID)
     case retryJob(id: UUID)
     case clearFinishedJobs
+    case clearFailedJobs
     case setQueuePaused(paused: Bool)
     case sweepStatuses
     case startSweep(kind: SweepKind, preparation: SweepPreparation)
@@ -613,6 +614,9 @@ extension ServiceRequest {
             return nothing
         case .clearFinishedJobs:
             try await service.clearFinishedJobs()
+            return nothing
+        case .clearFailedJobs:
+            try await service.clearFailedJobs()
             return nothing
         case .setQueuePaused(let paused):
             try await service.setQueuePaused(paused)

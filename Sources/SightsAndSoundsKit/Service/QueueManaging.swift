@@ -22,6 +22,9 @@ public protocol QueueManaging: Sendable {
     /// stay: their evidence is the point.
     func clearFinishedJobs() async throws
 
+    /// Take the failed rows off the list, and their errors with them.
+    func clearFailedJobs() async throws
+
     /// Hold the queue — the running job finishes, nothing new starts —
     /// or let it go again.
     func setQueuePaused(_ paused: Bool) async throws
@@ -105,6 +108,10 @@ extension LocalLibraryService {
 
     public func clearFinishedJobs() async throws {
         _ = try await queue().deleteFinished()
+    }
+
+    public func clearFailedJobs() async throws {
+        _ = try await queue().deleteFailed()
     }
 
     public func setQueuePaused(_ paused: Bool) async throws {

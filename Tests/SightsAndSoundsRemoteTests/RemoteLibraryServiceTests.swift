@@ -894,6 +894,18 @@ import Testing
         let cleared = try await remote.jobLane(limit: 40)
         #expect(!cleared.jobs.contains { $0.state == .cancelled })
 
+        // A failure outlives Clear finished, and goes with Clear failed.
+        var failed = JobRecord(kind: "test.failing")
+        failed.state = .failed
+        let failure = failed
+        try await rig.library.writer.write { try failure.insert($0) }
+        try await remote.clearFinishedJobs()
+        let kept = try await remote.job(id: failure.id)
+        #expect(kept?.state == .failed)
+        try await remote.clearFailedJobs()
+        let gone = try await remote.job(id: failure.id)
+        #expect(gone == nil)
+
         // Pause is the host's queue's, set from here.
         try await remote.setQueuePaused(true)
         let paused = rig.runner.isPaused
@@ -903,7 +915,7 @@ import Testing
         let everyReadIsARead = reads.allSatisfy { $0.onlyReads }
         #expect(everyReadIsARead)
         let writes: [ServiceRequest] = [
-            .moveJobToFront(id: hash.id), .retryJob(id: hash.id), .clearFinishedJobs,
+            .moveJobToFront(id: hash.id), .retryJob(id: hash.id), .clearFinishedJobs, .clearFailedJobs,
             .setQueuePaused(paused: true), .startSweep(kind: .signal, preparation: .forgetEverything),
         ]
         let aWriteIsARead = writes.contains { $0.onlyReads }

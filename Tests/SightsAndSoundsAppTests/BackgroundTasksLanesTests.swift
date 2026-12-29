@@ -74,6 +74,33 @@ import Testing
         #expect(after.jobs.map(\.id) == lane.jobs.map(\.id).filter { $0 != job.id })
     }
 
+    /// Clear failed asks every library, and names the one that could not
+    /// do it rather than saying its failures are gone.
+    @Test func clearingNamesTheLibraryThatCouldNot() async throws {
+        var failed = JobRecord(kind: "test.failing")
+        failed.state = .failed
+        let failure = failed
+        func library(_ name: String) async throws -> (BackgroundTasksView.Lane, StubLibraryService) {
+            let library = try LibraryDatabase.openInMemory()
+            try await library.writer.write { try failure.insert($0) }
+            let stub = StubLibraryService(
+                LocalLibraryService(library: library, runner: JobRunner(library: library, paused: true)))
+            return (.init(id: UUID(), name: name, jobs: [failure], isPaused: true), stub)
+        }
+        let (first, broken) = try await library("Away")
+        let (second, working) = try await library("Here")
+        broken.fail("clearFailedJobs()")
+        let services = [first.id: broken, second.id: working]
+
+        let refused = await BackgroundTasksView.clear([first, second], service: { try #require(services[$0]) }) {
+            try await $0.clearFailedJobs()
+        }
+
+        #expect(refused == ["Away"])
+        #expect(try await working.job(id: failure.id) == nil)
+        #expect(try await broken.job(id: failure.id) != nil)
+    }
+
     /// A sweep's row waits for its own jobs, asked of the service on a
     /// timer: it returns once none is pending, and not before.
     @Test(.timeLimit(.minutes(1)))

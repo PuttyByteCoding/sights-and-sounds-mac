@@ -391,6 +391,9 @@ final class StubLibraryService: LibraryService, @unchecked Sendable {
     func clearFinishedJobs() async throws {
         try await run { try await base.clearFinishedJobs() }
     }
+    func clearFailedJobs() async throws {
+        try await run { try await base.clearFailedJobs() }
+    }
     func setQueuePaused(_ paused: Bool) async throws {
         try await run { try await base.setQueuePaused(paused) }
     }
