@@ -30,14 +30,37 @@ public protocol OrganiseManaging: Sendable {
     /// Returns its path.
     func createFolder(named name: String, in parent: String, sourceID: UUID) async throws -> String
 
-    /// Move files to a folder of the source they are in, as one run in
-    /// the history.
-    func moveItems(_ itemIDs: [UUID], toFolder path: String, sourceID: UUID) async throws -> FolderMoveOutcome
+    /// Move files to a folder of the source they are in. Calls with the
+    /// same `sessionID` are one run in the history, so a caller can ask
+    /// for a few at a time, say how far it is, and stop.
+    func moveItems(
+        _ itemIDs: [UUID], toFolder path: String, sourceID: UUID, sessionID: UUID
+    ) async throws -> FolderMoveOutcome
 
     /// How many jobs of one kind are queued or running, and whether the
     /// queue is paused. With `startingQueue`, a queue that has such jobs
     /// waiting and is not running is started; a paused one stays paused.
     func jobQueue(kind: String, startingQueue: Bool) async throws -> JobQueueState
+}
+
+extension OrganiseManaging {
+    /// All of them at once, as a run of their own.
+    public func moveItems(
+        _ itemIDs: [UUID], toFolder path: String, sourceID: UUID
+    ) async throws -> FolderMoveOutcome {
+        try await moveItems(itemIDs, toFolder: path, sourceID: sourceID, sessionID: UUID())
+    }
+}
+
+extension LibraryService {
+    /// Stop the moves a template made: those waiting never start, and
+    /// one that is running stops after the file it is on.
+    public func cancelQueuedMoves() async throws {
+        for job in try await jobLane(limit: 1_000).jobs
+        where job.kind == ReorganizeJob.kind && (job.state == .queued || job.state == .running) {
+            try await cancelJob(id: job.id)
+        }
+    }
 }
 
 public struct MoveRevertOutcome: Codable, Equatable, Sendable {
@@ -93,9 +116,10 @@ extension LocalLibraryService {
     }
 
     public func moveItems(
-        _ itemIDs: [UUID], toFolder path: String, sourceID: UUID
+        _ itemIDs: [UUID], toFolder path: String, sourceID: UUID, sessionID: UUID
     ) async throws -> FolderMoveOutcome {
-        try library.moveItems(itemIDs, toFolder: path, sourceID: sourceID, fileAccess: fileAccess)
+        try library.moveItems(
+            itemIDs, toFolder: path, sourceID: sourceID, sessionID: sessionID, fileAccess: fileAccess)
     }
 
     public func jobQueue(kind: String, startingQueue: Bool) async throws -> JobQueueState {

@@ -55,6 +55,19 @@ import Testing
         }
     }
 
+    /// Cancelling the moves a template queued leaves other jobs alone.
+    @Test func queuedMovesAreCancelledAndNothingElse() async throws {
+        let f = try Fixture(paused: true)
+        defer { f.tearDown() }
+        let moves = try #require(try await f.service.run(
+            .reorganize(template: "%Band", itemIDs: [f.a.id]), wait: .none))
+        let other = try #require(try await f.service.run(.validation, wait: .none))
+        try await f.service.cancelQueuedMoves()
+        #expect(try await f.service.job(id: moves.id)?.state == .cancelled)
+        #expect(try await f.service.job(id: other.id)?.state == .queued)
+        #expect(f.exists("a.mp4"))
+    }
+
     @Test func aPlanSaysWhereEachItemWouldGoOrWhyNot() async throws {
         let f = try Fixture()
         defer { f.tearDown() }

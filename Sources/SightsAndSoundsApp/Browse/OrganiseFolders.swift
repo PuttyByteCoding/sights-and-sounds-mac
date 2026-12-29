@@ -21,6 +21,10 @@ final class OrganiseFolders {
     private(set) var items: [MediaItem] = []
     private(set) var isReading = false
     private(set) var isMoving = false
+    /// Cancel was pressed, and the files in hand are being finished.
+    private(set) var isCancelling = false
+    /// Few enough that Cancel is quick on a slow drive.
+    static let batchSize = 10
     var selection: Set<UUID> = []
     var collapsed: Set<String> = []
     var status: StatusLineState?
@@ -127,16 +131,44 @@ final class OrganiseFolders {
         let ids = Self.once(requested)
         guard let sourceID, !ids.isEmpty, !isMoving else { return }
         isMoving = true
-        defer { isMoving = false }
+        isCancelling = false
+        defer {
+            isMoving = false
+            isCancelling = false
+        }
         let place = folder.isEmpty ? "the source's own folder" : folder
-        status = .notice("Moving \(ids.count) file\(ids.count == 1 ? "" : "s") to \(place)…")
-        do {
-            let outcome = try await service.moveItems(ids, toFolder: folder, sourceID: sourceID)
-            status = Self.status(of: outcome, place: place)
-        } catch {
-            status = .error("Could not move to \(place): \(error)")
+        let files = "\(ids.count) file\(ids.count == 1 ? "" : "s")"
+        var total = FolderMoveOutcome()
+        var asked = 0
+        var stopped: (any Error)?
+        // One run in Move history, asked for a few files at a time: that
+        // is what lets it be counted, and cancelled.
+        let sessionID = UUID()
+        while asked < ids.count, !isCancelling {
+            status = .notice("Moving \(files) to \(place)… \(asked) done")
+            let batch = Array(ids[asked..<min(asked + Self.batchSize, ids.count)])
+            do {
+                total.add(try await service.moveItems(
+                    batch, toFolder: folder, sourceID: sourceID, sessionID: sessionID))
+                asked += batch.count
+            } catch {
+                stopped = error
+                break
+            }
+        }
+        if let stopped {
+            let before = total.moved == 0 ? "" : " (\(total.moved) moved before that)"
+            status = .error("Could not move to \(place): \(stopped)\(before)")
+        } else {
+            status = Self.status(of: total, place: place, notReached: ids.count - asked)
         }
         await reload(readingDisk: false)
+    }
+
+    /// Stop after the few files being moved now. What has moved stays
+    /// moved, as one run that Move history can put back.
+    func cancelMove() {
+        if isMoving { isCancelling = true }
     }
 
     /// True when it was made, so the sheet asking for a name can close.
@@ -155,8 +187,9 @@ final class OrganiseFolders {
         }
     }
 
-    static func status(of outcome: FolderMoveOutcome, place: String) -> StatusLineState {
+    static func status(of outcome: FolderMoveOutcome, place: String, notReached: Int = 0) -> StatusLineState {
         var parts = ["\(outcome.moved) moved to \(place)"]
+        if notReached > 0 { parts = ["Cancelled"] + parts + ["\(notReached) left where they were"] }
         if outcome.renamed > 0 { parts.append("\(outcome.renamed) renamed, as the name was taken") }
         if outcome.alreadyThere > 0 { parts.append("\(outcome.alreadyThere) already there") }
         guard !outcome.failures.isEmpty else { return .notice(parts.joined(separator: " · ")) }

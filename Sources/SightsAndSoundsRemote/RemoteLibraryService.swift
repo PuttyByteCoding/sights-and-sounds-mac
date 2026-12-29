@@ -527,8 +527,10 @@ public final class RemoteLibraryService: LibraryService, @unchecked Sendable {
     public func createFolder(named name: String, in parent: String, sourceID: UUID) async throws -> String {
         try await ask(.createFolder(name: name, parent: parent, sourceID: sourceID))
     }
-    public func moveItems(_ itemIDs: [UUID], toFolder path: String, sourceID: UUID) async throws -> FolderMoveOutcome {
-        try await ask(.moveItems(itemIDs: itemIDs, folder: path, sourceID: sourceID))
+    public func moveItems(
+        _ itemIDs: [UUID], toFolder path: String, sourceID: UUID, sessionID: UUID
+    ) async throws -> FolderMoveOutcome {
+        try await ask(.moveItems(itemIDs: itemIDs, folder: path, sourceID: sourceID, sessionID: sessionID))
     }
     public func storageTests() async throws -> [StorageTest] { try await ask(.storageTests) }
     public func setStorageTestNote(id: UUID, note: String) async throws {
