@@ -121,6 +121,26 @@ import Testing
         #expect(try await f.stub.moveSessions().map(\.logs.count).sorted() == [10, 15])
     }
 
+    /// The tree follows a moved folder, its empty folders and the open
+    /// one included, without reading the disk again.
+    @Test func aDraggedFolderMovesAndTheTreeFollows() async throws {
+        let f = try await Fixture(["Live/1999/a.mp4", "Live/b.mp4"])
+        defer { f.tearDown() }
+        await f.folders.open(source: f.source.id)
+        #expect(await f.folders.createFolder(named: "Later", in: "Live"))
+        await f.folders.open(folder: "Live/1999")
+        await f.folders.moveFolder("Live", into: "Empty")
+        #expect(f.folders.status == .notice("Moved Live to Empty, with 2 library files"))
+        #expect(f.names() == ["0 Here 0", "1 Empty 0", "2 Live 1", "3 1999 1", "3 Later 0"])
+        #expect(f.folders.openFolder == "Empty/Live/1999" && f.folders.items.map(\.fileName) == ["a.mp4"])
+        #expect(!f.folders.isMoving)
+
+        await f.folders.moveFolder("Empty", into: "Empty/Live")
+        #expect(f.folders.status == .error("Could not move Empty: Empty cannot go inside itself"))
+        #expect(!OrganiseFoldersView.canDrag("") && !OrganiseFoldersView.canDrag("_ToDelete/x"))
+        #expect(OrganiseFoldersView.canDrag("Live"))
+    }
+
     @Test func whatCouldNotBeDoneIsSaid() async throws {
         let f = try await Fixture(["a.mp4"])
         defer { f.tearDown() }

@@ -109,6 +109,100 @@ import Testing
         #expect(try await f.service.folderCounts(sourceID: f.source.id, readingDisk: true).map(\.path) == ["", "Live"])
     }
 
+    /// A folder goes whole: what is inside it, what the library does not
+    /// know about included, in one run of the history.
+    @Test func aFolderMovesWithEverythingInIt() async throws {
+        let f = try Fixture()
+        defer { f.tearDown() }
+        let source = f.source.id
+        _ = try await f.service.moveItems([f.a.id], toFolder: "Live_1/1999", sourceID: source)
+        _ = try await f.service.moveItems([f.b.id], toFolder: "LiveX1", sourceID: source)
+        try Data("notes".utf8).write(to: f.root.appendingPathComponent("Live_1/notes.txt"))
+        _ = try await f.service.createFolder(named: "Shows", in: "", sourceID: source)
+        var segment = MediaItem(sourceID: source, kind: .video, relativePath: "Live_1/1999/a.mp4")
+        segment.parentMediaItemID = f.a.id
+        try await f.library.writer.write { [segment] in try segment.insert($0) }
+
+        let moved = try await f.service.moveFolder("Live_1", into: "Shows", sourceID: source)
+        #expect(moved == MovedFolder(path: "Shows/Live_1", items: 1))
+        #expect(f.exists("Shows/Live_1/1999/a.mp4") && f.exists("Shows/Live_1/notes.txt") && !f.exists("Live_1"))
+        #expect(try f.path(of: f.a) == "Shows/Live_1/1999/a.mp4")
+        #expect(try f.path(of: segment) == "Shows/Live_1/1999/a.mp4")
+        #expect(try f.path(of: f.b) == "LiveX1/b.mp4", "an underscore is not a wildcard")
+
+        let run = try #require(try await f.service.moveSessions().first)
+        #expect(run.logs.map(\.toPath) == ["Shows/Live_1/1999/a.mp4"])
+        #expect(try await f.service.revertMoveSession(sessionID: run.id).reverted == 1)
+        #expect(f.exists("Live_1/1999/a.mp4"))
+        // What the library does not know about stayed in the new place,
+        // and the two are not run together.
+        await #expect(throws: FolderError.exists("Live_1")) {
+            try await f.service.moveFolder("Shows/Live_1", into: "", sourceID: source)
+        }
+    }
+
+    @Test func aFolderThatCannotGoThereStays() async throws {
+        let f = try Fixture()
+        defer { f.tearDown() }
+        let source = f.source.id
+        _ = try await f.service.moveItems([f.a.id], toFolder: "Live/Old", sourceID: source)
+        _ = try await f.service.moveItems([f.b.id], toFolder: "Shows/live", sourceID: source)
+        let refused: [(String, String, FolderError)] = [
+            ("Live", "Live/Old", .intoItself("Live")), ("Live", "live", .intoItself("Live")),
+            ("Live", "", .alreadyThere("Live")), ("Live", "Shows", .exists("Shows/Live")),
+            ("Gone", "Shows", .missing("Gone")), ("", "Shows", .badName("")),
+            ("_ToDelete/x", "", .reserved("_ToDelete")), ("Live", "_Replaced", .reserved("_Replaced")),
+        ]
+        for (folder, parent, error) in refused {
+            await #expect(throws: error, "\(folder) into \(parent)") {
+                try await f.service.moveFolder(folder, into: parent, sourceID: source)
+            }
+        }
+        #expect(f.exists("Live/Old/a.mp4") && f.exists("Shows/live/b.mp4"))
+        #expect(try await f.library.writer.read { try PendingMove.fetchCount($0) } == 0)
+    }
+
+    /// A drive that will not rename the folder leaves it, and the library,
+    /// as they were. An app that stopped after the rename catches up.
+    @Test func aFolderMoveThatStopsHalfwayIsSettled() async throws {
+        struct Refusing: FileAccess {
+            let live = LiveFileAccess()
+            func isReachable(_ url: URL) -> Bool { live.isReachable(url) }
+            func contentsOfDirectory(at url: URL) throws -> [URL] { try live.contentsOfDirectory(at: url) }
+            func allFiles(under url: URL) throws -> [URL] { try live.allFiles(under: url) }
+            func fileSize(at url: URL) throws -> Int64 { try live.fileSize(at: url) }
+            func readFile(at url: URL, chunk: (Data) throws -> Void) throws { try live.readFile(at: url, chunk: chunk) }
+            func moveFile(at url: URL, to destination: URL) throws { throw POSIXError(.EXDEV) }
+            func removeFile(at url: URL) throws { throw POSIXError(.EPERM) }
+            func createFolder(at url: URL) throws { try live.createFolder(at: url) }
+            func moveFolder(at url: URL, to destination: URL) throws { throw POSIXError(.EXDEV) }
+        }
+        let f = try Fixture()
+        defer { f.tearDown() }
+        let source = f.source.id
+        _ = try await f.service.moveItems([f.a.id, f.b.id], toFolder: "Live", sourceID: source)
+        _ = try await f.service.createFolder(named: "Shows", in: "", sourceID: source)
+        #expect(throws: FolderError.self) {
+            try f.library.moveFolder("Live", into: "Shows", sourceID: source, fileAccess: Refusing())
+        }
+        #expect(f.exists("Live/a.mp4") && !f.exists("Shows/Live"))
+        #expect(try f.path(of: f.a) == "Live/a.mp4")
+        #expect(try await f.library.writer.read { try PendingMove.fetchCount($0) } == 0)
+
+        try await f.library.writer.write { db in
+            for item in [f.a, f.b] {
+                try PendingMove(
+                    mediaItemID: item.id, sourceID: source, fileName: item.fileName,
+                    fromPath: "Live/\(item.fileName)", toPath: "Shows/Live/\(item.fileName)",
+                    sessionID: nil).insert(db)
+            }
+        }
+        try LiveFileAccess().moveFolder(
+            at: f.root.appendingPathComponent("Live"), to: f.root.appendingPathComponent("Shows/Live"))
+        #expect(try f.library.reconcileInterruptedMoves().finished == 2)
+        #expect(try f.path(of: f.b) == "Shows/Live/b.mp4")
+    }
+
     /// A link inside the source that leads out of it is not a way out.
     @Test func nothingIsMadeOrMovedThroughALinkOutOfTheSource() async throws {
         let f = try Fixture()

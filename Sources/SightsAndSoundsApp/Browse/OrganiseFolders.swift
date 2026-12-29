@@ -20,7 +20,10 @@ final class OrganiseFolders {
     private(set) var openFolder = ""
     private(set) var items: [MediaItem] = []
     private(set) var isReading = false
-    private(set) var isMoving = false
+    /// Files are being moved, or a folder is.
+    var isMoving: Bool { isMovingFiles || isMovingFolder }
+    private(set) var isMovingFiles = false
+    private(set) var isMovingFolder = false
     /// Cancel was pressed, and the files in hand are being finished.
     private(set) var isCancelling = false
     /// Few enough that Cancel is quick on a slow drive.
@@ -130,10 +133,10 @@ final class OrganiseFolders {
     func move(_ requested: [UUID], to folder: String) async {
         let ids = Self.once(requested)
         guard let sourceID, !ids.isEmpty, !isMoving else { return }
-        isMoving = true
+        isMovingFiles = true
         isCancelling = false
         defer {
-            isMoving = false
+            isMovingFiles = false
             isCancelling = false
         }
         let place = folder.isEmpty ? "the source's own folder" : folder
@@ -165,10 +168,40 @@ final class OrganiseFolders {
         await reload(readingDisk: false)
     }
 
+    /// Move a folder into another. One step on the drive, so there is
+    /// nothing to count and no moment to cancel in.
+    func moveFolder(_ path: String, into parent: String) async {
+        guard let sourceID, !path.isEmpty, !isMoving else { return }
+        isMovingFolder = true
+        defer { isMovingFolder = false }
+        let place = parent.isEmpty ? "the source's own folder" : parent
+        status = .notice("Moving \(path) to \(place)…")
+        do {
+            let moved = try await service.moveFolder(path, into: parent, sourceID: sourceID)
+            // The same folders under their new path, so the tree is right
+            // without walking the disk again.
+            openFolder = Self.renamed(openFolder, from: path, to: moved.path)
+            onDisk = Set(onDisk.map { Self.renamed($0, from: path, to: moved.path) })
+            onDisk.insert(moved.path)
+            collapsed = Set(collapsed.map { Self.renamed($0, from: path, to: moved.path) })
+            collapsed.remove(parent)
+            status = .notice(
+                "Moved \(path) to \(place), with \(moved.items) library file\(moved.items == 1 ? "" : "s")")
+        } catch {
+            status = .error("Could not move \(path): \(error)")
+        }
+        await reload(readingDisk: false)
+    }
+
+    private static func renamed(_ path: String, from old: String, to new: String) -> String {
+        if path == old { return new }
+        return path.hasPrefix(old + "/") ? new + path.dropFirst(old.count) : path
+    }
+
     /// Stop after the few files being moved now. What has moved stays
     /// moved, as one run that Move history can put back.
     func cancelMove() {
-        if isMoving { isCancelling = true }
+        if isMovingFiles { isCancelling = true }
     }
 
     /// True when it was made, so the sheet asking for a name can close.

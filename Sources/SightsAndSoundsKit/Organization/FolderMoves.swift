@@ -38,11 +38,27 @@ public struct FolderMoveOutcome: Codable, Equatable, Sendable {
     }
 }
 
+/// Where a moved folder is now, and how many of the library's items
+/// went with it.
+public struct MovedFolder: Codable, Equatable, Sendable {
+    public var path: String
+    public var items: Int
+
+    public init(path: String, items: Int) {
+        self.path = path
+        self.items = items
+    }
+}
+
 public enum FolderError: Error, CustomStringConvertible, Equatable {
     case badName(String)
     case reserved(String)
     case exists(String)
     case outsideSource
+    case intoItself(String)
+    case alreadyThere(String)
+    case missing(String)
+    case moveFailed(String)
 
     public var description: String {
         switch self {
@@ -50,6 +66,10 @@ public enum FolderError: Error, CustomStringConvertible, Equatable {
         case .reserved(let name): "\(name) is a folder the app keeps for itself"
         case .exists(let path): "there is already something called \(path)"
         case .outsideSource: "that folder is not inside the source"
+        case .intoItself(let path): "\(path) cannot go inside itself"
+        case .alreadyThere(let path): "\(path) is already there"
+        case .missing(let path): "\(path) is not on the drive"
+        case .moveFailed(let reason): "the drive would not move it: \(reason)"
         }
     }
 }
@@ -174,6 +194,86 @@ extension LibraryDatabase {
             }
         }
         return outcome
+    }
+
+    /// Move a folder into another of its source, with everything in it:
+    /// one rename on the drive, however many files it holds, so nothing
+    /// is copied. Each of the library's items is logged, in one run.
+    ///
+    /// Every item's move is written down before the folder is touched, as
+    /// one file's is. If the app stops in between, the next launch settles
+    /// each by where its file is (`reconcileInterruptedMoves`).
+    public func moveFolder(
+        _ requested: String, into requestedParent: String, sourceID: UUID,
+        fileAccess: any FileAccess = LiveFileAccess()
+    ) throws -> MovedFolder {
+        let from = MediaPath.normalize(requested)
+        let parent = MediaPath.normalize(requestedParent)
+        // The source's own folder is not one to move.
+        guard !from.isEmpty else { throw FolderError.badName(requested) }
+        for path in [from, parent] where Self.isReservedFolder(path) {
+            throw FolderError.reserved(String(path.prefix { $0 != "/" }))
+        }
+        let name = (from as NSString).lastPathComponent
+        guard !Self.isFolder(parent, orInside: from) else { throw FolderError.intoItself(from) }
+        let to = parent.isEmpty ? name : "\(parent)/\(name)"
+        guard to.caseInsensitiveCompare(from) != .orderedSame else { throw FolderError.alreadyThere(from) }
+
+        let fromURL = try root(ofSource: sourceID, holding: from, fileAccess: fileAccess)
+        _ = try root(ofSource: sourceID, holding: parent, fileAccess: fileAccess)
+        let toURL = try root(ofSource: sourceID, holding: to, fileAccess: fileAccess)
+        guard fileAccess.isReachable(fromURL) else { throw FolderError.missing(from) }
+        guard !fileAccess.isReachable(toURL) else { throw FolderError.exists(to) }
+
+        let sessionID = UUID()
+        let intents = try writer.write { db -> [PendingMove] in
+            let items = try MediaItem
+                .filter(sql: "sourceID = ? AND parentMediaItemID IS NULL", arguments: [sourceID])
+                .filter(sql: "folderPath LIKE ? ESCAPE '\\' OR folderPath LIKE ? ESCAPE '\\'",
+                        arguments: [Self.likeLiteral(from), Self.likeLiteral(from) + "/%"])
+                .fetchAll(db)
+            // An item whose file is missing can still hold a path the
+            // folder is about to give another.
+            let taken = try MediaItem
+                .filter(sql: "sourceID = ? AND parentMediaItemID IS NULL", arguments: [sourceID])
+                .filter(sql: "folderPath LIKE ? ESCAPE '\\' OR folderPath LIKE ? ESCAPE '\\'",
+                        arguments: [Self.likeLiteral(to), Self.likeLiteral(to) + "/%"])
+                .fetchCount(db)
+            guard taken == 0 else { throw FolderError.exists(to) }
+            let depth = from.split(separator: "/").count
+            return try items.map { item in
+                let rest = item.relativePath.split(separator: "/").dropFirst(depth).joined(separator: "/")
+                let intent = PendingMove(
+                    mediaItemID: item.id, sourceID: sourceID, fileName: item.fileName,
+                    fromPath: item.relativePath, toPath: "\(to)/\(rest)", sessionID: sessionID)
+                try intent.insert(db)
+                return intent
+            }
+        }
+        do {
+            try fileAccess.createFolder(at: toURL.deletingLastPathComponent())
+            try fileAccess.moveFolder(at: fromURL, to: toURL)
+        } catch {
+            // Nothing moved: there is nothing to recover.
+            _ = try? writer.write { try PendingMove.deleteAll($0, keys: intents.map(\.id)) }
+            if (error as? CocoaError)?.code == .fileWriteFileExists { throw FolderError.exists(to) }
+            throw FolderError.moveFailed((error as NSError).localizedDescription)
+        }
+        AppLog.shared.info("moves", "moved folder \(from) → \(to)")
+        try writer.write { db in
+            for intent in intents { _ = try Self.finish(intent, db) }
+        }
+        return MovedFolder(path: to, items: intents.count)
+    }
+
+    private static func isFolder(_ path: String, orInside folder: String) -> Bool {
+        (path.lowercased() + "/").hasPrefix(folder.lowercased() + "/")
+    }
+
+    private static func likeLiteral(_ path: String) -> String {
+        path.replacingOccurrences(of: "\\", with: "\\\\")
+            .replacingOccurrences(of: "%", with: "\\%")
+            .replacingOccurrences(of: "_", with: "\\_")
     }
 
     private static func refusal(of item: MediaItem, sourceID: UUID) -> String? {

@@ -30,6 +30,11 @@ public protocol FileAccess: Sendable {
     /// Make a folder, and any missing above it.
     func createFolder(at url: URL) throws
 
+    /// Give a folder another place on the same drive, with everything in
+    /// it, in one step. Never copies and never overwrites: it fails when
+    /// something is there already, or when the place is on another drive.
+    func moveFolder(at url: URL, to destination: URL) throws
+
     /// Size of the file in bytes.
     func fileSize(at url: URL) throws -> Int64
 
@@ -61,6 +66,7 @@ extension FileAccess {
     /// none.
     public func allFolders(under url: URL) throws -> [URL] { [] }
     public func createFolder(at url: URL) throws { throw CocoaError(.featureUnsupported) }
+    public func moveFolder(at url: URL, to destination: URL) throws { throw CocoaError(.featureUnsupported) }
 
     /// A boundary that knows nothing about a Trash deletes.
     public func discardFile(at url: URL) throws -> FileDiscard {
@@ -126,6 +132,25 @@ public struct LiveFileAccess: FileAccess {
 
     public func createFolder(at url: URL) throws {
         try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+    }
+
+    public func moveFolder(at url: URL, to destination: URL) throws {
+        // Not `moveItem`, which copies the whole folder and deletes the
+        // original when the system cannot rename it.
+        if renamex_np(url.path, destination.path, UInt32(RENAME_EXCL)) == 0 { return }
+        var code = errno
+        if code == ENOTSUP || code == EINVAL {
+            // A drive that cannot promise not to overwrite: looked at
+            // first instead. Even so a rename replaces only an empty
+            // folder, never one with something in it.
+            guard !FileManager.default.fileExists(atPath: destination.path) else {
+                throw CocoaError(.fileWriteFileExists)
+            }
+            if rename(url.path, destination.path) == 0 { return }
+            code = errno
+        }
+        if code == EEXIST || code == ENOTEMPTY { throw CocoaError(.fileWriteFileExists) }
+        throw POSIXError(POSIXErrorCode(rawValue: code) ?? .EIO)
     }
 
     public func fileSize(at url: URL) throws -> Int64 {

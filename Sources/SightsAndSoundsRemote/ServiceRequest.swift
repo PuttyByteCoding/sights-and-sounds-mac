@@ -128,6 +128,7 @@ public enum ServiceRequest: Codable, Equatable, Sendable {
     case folderCounts(sourceID: UUID, readingDisk: Bool)
     case itemsInFolder(path: String, sourceID: UUID)
     case createFolder(name: String, parent: String, sourceID: UUID)
+    case moveFolder(path: String, parent: String, sourceID: UUID)
     case moveItems(itemIDs: [UUID], folder: String, sourceID: UUID, sessionID: UUID)
 
     // StorageTesting
@@ -519,6 +520,8 @@ extension ServiceRequest {
             return try json(await service.itemsInFolder(path, sourceID: sourceID))
         case .createFolder(let name, let parent, let sourceID):
             return try json(await service.createFolder(named: name, in: parent, sourceID: sourceID))
+        case .moveFolder(let path, let parent, let sourceID):
+            return try json(await service.moveFolder(path, into: parent, sourceID: sourceID))
         case .moveItems(let itemIDs, let folder, let sourceID, let sessionID):
             return try json(await service.moveItems(
                 itemIDs, toFolder: folder, sourceID: sourceID, sessionID: sessionID))
