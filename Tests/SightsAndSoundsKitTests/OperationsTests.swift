@@ -18,7 +18,7 @@ import Testing
         init() async throws {
             root = FileManager.default.temporaryDirectory
                 .appendingPathComponent("sas-ops-\(UUID().uuidString)", isDirectory: true)
-            try await DemoMediaFactory.writeVideo(
+            try await SampleVideo.write(
                 to: root.appendingPathComponent("shows/long.mp4"), seconds: 6, variant: 2)
 
             let lib = try LibraryDatabase.openInMemory()

@@ -24,7 +24,7 @@ import Testing
     private func insert(
         _ library: LibraryDatabase, _ source: Source, _ root: URL, _ path: String, variant: Int
     ) async throws -> MediaItem {
-        try await DemoMediaFactory.writeVideo(
+        try await SampleVideo.write(
             to: root.appendingPathComponent(path), seconds: 2, variant: variant)
         let item = MediaItem(
             sourceID: source.id, kind: .video, relativePath: path,

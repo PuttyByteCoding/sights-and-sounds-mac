@@ -22,7 +22,7 @@ import Testing
         try library.ensureInfo(name: "LoadFailure")
         let online = Source(name: "Here", rootPath: root.path)
         let unplugged = Source(name: "Unplugged", rootPath: root.appendingPathComponent("not-mounted").path)
-        try await DemoMediaFactory.writeVideo(to: root.appendingPathComponent("a.mp4"), seconds: 4, variant: 0)
+        try await SampleVideo.write(to: root.appendingPathComponent("a.mp4"), seconds: 4, variant: 0)
         let playable = MediaItem(
             sourceID: online.id, kind: .video, relativePath: "a.mp4", durationSeconds: 4, needsReview: false)
         let offline = MediaItem(

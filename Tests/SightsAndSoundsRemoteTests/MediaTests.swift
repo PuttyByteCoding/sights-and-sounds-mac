@@ -388,7 +388,7 @@ import SightsAndSoundsKit
     func aPlayerPlaysAndSeeksThroughTheRelay() async throws {
         let rig = try await RemoteRig()
         defer { rig.tearDown() }
-        try await DemoMediaFactory.writeVideo(to: rig.root.appendingPathComponent("set/a.mp4"), seconds: 6)
+        try await SampleVideo.write(to: rig.root.appendingPathComponent("set/a.mp4"), seconds: 6)
         let url = try #require(try await rig.remote.playable(itemID: rig.a.id).url)
 
         let asset = AVURLAsset(url: url)

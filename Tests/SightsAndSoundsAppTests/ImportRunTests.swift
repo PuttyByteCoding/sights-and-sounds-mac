@@ -20,7 +20,7 @@ import Testing
             .appendingPathComponent("import-run-\(UUID().uuidString)", isDirectory: true)
         defer { try? FileManager.default.removeItem(at: root) }
         for path in ["one/a.mp4", "two/b.mp4", "three/c.mp4"] {
-            try await DemoMediaFactory.writeVideo(to: root.appendingPathComponent(path), seconds: 1, variant: 0)
+            try await SampleVideo.write(to: root.appendingPathComponent(path), seconds: 1, variant: 0)
         }
         let library = try LibraryDatabase.openInMemory()
         try library.ensureInfo(name: "ImportRun")
@@ -90,7 +90,7 @@ import Testing
         let root = FileManager.default.temporaryDirectory
             .appendingPathComponent("import-run-live-\(UUID().uuidString)", isDirectory: true)
         defer { try? FileManager.default.removeItem(at: root) }
-        try await DemoMediaFactory.writeVideo(to: root.appendingPathComponent("a.mp4"), seconds: 1, variant: 0)
+        try await SampleVideo.write(to: root.appendingPathComponent("a.mp4"), seconds: 1, variant: 0)
         let library = try LibraryDatabase.openInMemory()
         try library.ensureInfo(name: "ImportRunLive")
         let source = Source(name: "Here", rootPath: root.path)

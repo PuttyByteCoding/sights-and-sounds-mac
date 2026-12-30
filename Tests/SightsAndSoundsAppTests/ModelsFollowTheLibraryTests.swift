@@ -74,7 +74,7 @@ import Testing
         // The tag panel only loads for an item that can play.
         let root = URL(fileURLWithPath: source.rootPath, isDirectory: true)
         defer { try? FileManager.default.removeItem(at: root) }
-        try await DemoMediaFactory.writeVideo(to: root.appendingPathComponent("a.mp4"), seconds: 2, variant: 0)
+        try await SampleVideo.write(to: root.appendingPathComponent("a.mp4"), seconds: 2, variant: 0)
         try library.assignTag(tag.id, to: item.id)
         let player = PlayerModel(
             request: PlayerRequest(libraryID: UUID(), itemID: item.id, playlist: [item.id], name: "One"),

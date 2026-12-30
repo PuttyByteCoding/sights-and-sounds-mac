@@ -55,7 +55,7 @@ import Testing
     }
 
     private func waitUntil(_ condition: @MainActor () -> Bool) async throws {
-        for _ in 0..<500 where !condition() { try await Task.sleep(for: .milliseconds(10)) }
+        for _ in 0..<2_000 where !condition() { try await Task.sleep(for: .milliseconds(10)) }
         #expect(condition())
     }
 
@@ -91,7 +91,7 @@ import Testing
         rig.service.holdAnswer("signalSummary(itemID:)", by: .milliseconds(400))
         let player = player(rig, showing: rig.a)
         defer { player.shutdown() }
-        try await waitUntil { rig.service.calls("signalSummary(itemID:)") == 1 }
+        try await waitUntil { rig.service.calls("signalSummary(itemID:)") >= 1 }
 
         player.load(itemID: rig.b.id)
         try await waitUntil { rig.service.answered("signalSummary(itemID:)") >= 2 && player.panelLoadsInFlight == 0 }

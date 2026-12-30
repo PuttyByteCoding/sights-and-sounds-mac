@@ -249,7 +249,7 @@ enum SyntheticSound {
             .appendingPathComponent("sas-audio-\(UUID().uuidString)", isDirectory: true)
             .appendingPathComponent("silent.mp4")
         defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
-        try await DemoMediaFactory.writeVideo(to: url, seconds: 1)
+        try await SampleVideo.write(to: url, seconds: 1)
         let findings = try await AudioSignalStage().examine(SignalStageInput(url: url, kind: .video))
         #expect(findings.value("audio.present") == 0)
     }

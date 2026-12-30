@@ -19,7 +19,7 @@ import Testing
         defer { try? FileManager.default.removeItem(at: root) }
         let plain = root.appendingPathComponent("plain.mp4")
         let file = root.appendingPathComponent("show.mp4")
-        try await DemoMediaFactory.writeVideo(to: plain, seconds: 1)
+        try await SampleVideo.write(to: plain, seconds: 1)
         try FfmpegTool.run([
             "-i", plain.path, "-map", "0", "-c", "copy",
             "-metadata:s:v:0", "language=fra",
@@ -52,7 +52,7 @@ import Testing
             .appendingPathComponent("sas-remux-mp4-\(UUID().uuidString)", isDirectory: true)
         defer { try? FileManager.default.removeItem(at: root) }
         let file = root.appendingPathComponent("show.mp4")
-        try await DemoMediaFactory.writeVideo(to: file, seconds: 1)
+        try await SampleVideo.write(to: file, seconds: 1)
         let standard = StandardFields.all.filter { !$0.mp4Freeform }
         var fields: [FieldWrite] = []
         for (index, field) in standard.enumerated() {

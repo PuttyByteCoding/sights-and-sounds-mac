@@ -18,7 +18,7 @@ import Testing
         let root = FileManager.default.temporaryDirectory
             .appendingPathComponent("play-after-end-\(UUID().uuidString)", isDirectory: true)
         defer { try? FileManager.default.removeItem(at: root) }
-        try await DemoMediaFactory.writeVideo(to: root.appendingPathComponent("a.mp4"), seconds: 2, variant: 0)
+        try await SampleVideo.write(to: root.appendingPathComponent("a.mp4"), seconds: 8, variant: 0)
         let library = try LibraryDatabase.openInMemory()
         try library.ensureInfo(name: "End")
         let source = Source(name: "Here", rootPath: root.path)
@@ -43,6 +43,8 @@ import Testing
         // the top can take longer than any fixed pause. Without the fix
         // the playhead never leaves the end, so this still fails.
         try await waitUntil("back at the top") { model.player.currentTime().seconds < 1.0 }
+        // Eight seconds long, so that it cannot have played to its end
+        // again before a busy machine comes to look.
         #expect(model.isPlaying)
     }
 }

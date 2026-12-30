@@ -259,7 +259,7 @@ enum SyntheticPicture {
             .appendingPathComponent("sas-stills-\(UUID().uuidString)", isDirectory: true)
             .appendingPathComponent("clip.mp4")
         defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
-        try await DemoMediaFactory.writeVideo(to: url, seconds: 4)
+        try await SampleVideo.write(to: url, seconds: 4)
 
         let findings = try await PictureStillsStage().examine(SignalStageInput(url: url, kind: .video))
         #expect(findings.value("sampling.stillsUsed")! >= 6)

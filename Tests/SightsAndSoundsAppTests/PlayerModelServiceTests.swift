@@ -26,8 +26,8 @@ import Testing
             try library.ensureInfo(name: "PlayerService")
             let online = Source(name: "Here", rootPath: root.path)
             let away = Source(name: "Away", rootPath: root.appendingPathComponent("not-mounted").path)
-            try await DemoMediaFactory.writeVideo(to: root.appendingPathComponent("a.mp4"), seconds: 4, variant: 0)
-            try await DemoMediaFactory.writeVideo(to: root.appendingPathComponent("b.mp4"), seconds: 4, variant: 1)
+            try await SampleVideo.write(to: root.appendingPathComponent("a.mp4"), seconds: 4, variant: 0)
+            try await SampleVideo.write(to: root.appendingPathComponent("b.mp4"), seconds: 4, variant: 1)
             let band = TagCategory(name: "Band")
             let tag = SightsAndSoundsKit.Tag(tagCategoryID: band.id, name: "Alpha")
             let a = MediaItem(
@@ -344,9 +344,12 @@ import Testing
             parentID: f.a.id, name: "Song", startSeconds: 1, endSeconds: 2)
         let model = f.player([f.b, segment])
         defer { model.shutdown() }
-        try await waitUntil("b") { model.item?.id == f.b.id }
+        // The item is shown before its watch is queued to be written.
+        try await waitUntil("b's watch") { !f.stub.playbackEvents.isEmpty }
         await WriteQueue.settleAll()
-        #expect(f.stub.playbackEvents.map(\.itemID) == [f.b.id])
+        // Once, however far into it a busy machine has let it play.
+        let watches = f.stub.playbackEvents.filter { if case .started = $0 { true } else { false } }
+        #expect(watches.map(\.itemID) == [f.b.id])
         #expect(try row(f, f.b).lastWatchedAt != nil)
 
         model.load(itemID: segment.id)

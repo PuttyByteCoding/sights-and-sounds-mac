@@ -34,7 +34,7 @@ import Testing
         let root = FileManager.default.temporaryDirectory
             .appendingPathComponent("player-flag-\(UUID().uuidString)", isDirectory: true)
         defer { try? FileManager.default.removeItem(at: root) }
-        try await DemoMediaFactory.writeVideo(to: root.appendingPathComponent("a.mp4"), seconds: 2, variant: 0)
+        try await SampleVideo.write(to: root.appendingPathComponent("a.mp4"), seconds: 2, variant: 0)
         let library = try LibraryDatabase.openInMemory()
         try library.ensureInfo(name: "Flags")
         let source = Source(name: "S", rootPath: root.path)
@@ -66,7 +66,7 @@ import Testing
         let root = FileManager.default.temporaryDirectory
             .appendingPathComponent("player-flag-url-\(UUID().uuidString)", isDirectory: true)
         defer { try? FileManager.default.removeItem(at: root) }
-        try await DemoMediaFactory.writeVideo(to: root.appendingPathComponent("a.mp4"), seconds: 2, variant: 0)
+        try await SampleVideo.write(to: root.appendingPathComponent("a.mp4"), seconds: 2, variant: 0)
         let library = try LibraryDatabase.openInMemory()
         try library.ensureInfo(name: "Flags")
         let source = Source(name: "S", rootPath: root.path)
