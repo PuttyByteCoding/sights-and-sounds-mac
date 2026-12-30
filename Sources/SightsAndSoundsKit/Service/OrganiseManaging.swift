@@ -41,6 +41,13 @@ public protocol OrganiseManaging: Sendable {
     /// itself), with everything in it, as one run in the history.
     func moveFolder(_ path: String, into parent: String, sourceID: UUID) async throws -> MovedFolder
 
+    /// Give a folder another name where it is, as a run in the history.
+    func renameFolder(_ path: String, to name: String, sourceID: UUID) async throws -> MovedFolder
+
+    /// Give a file another name in its folder, its extension kept, as a
+    /// run in the history. Returns its new path.
+    func renameFile(_ itemID: UUID, to name: String) async throws -> String
+
     /// How many jobs of one kind are queued or running, and whether the
     /// queue is paused. With `startingQueue`, a queue that has such jobs
     /// waiting and is not running is started; a paused one stays paused.
@@ -128,6 +135,14 @@ extension LocalLibraryService {
 
     public func moveFolder(_ path: String, into parent: String, sourceID: UUID) async throws -> MovedFolder {
         try library.moveFolder(path, into: parent, sourceID: sourceID, fileAccess: fileAccess)
+    }
+
+    public func renameFolder(_ path: String, to name: String, sourceID: UUID) async throws -> MovedFolder {
+        try library.renameFolder(path, to: name, sourceID: sourceID, fileAccess: fileAccess)
+    }
+
+    public func renameFile(_ itemID: UUID, to name: String) async throws -> String {
+        try library.renameFile(itemID, to: name, fileAccess: fileAccess)
     }
 
     public func jobQueue(kind: String, startingQueue: Bool) async throws -> JobQueueState {

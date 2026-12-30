@@ -138,12 +138,7 @@ extension LibraryDatabase {
         named name: String, in parent: String, sourceID: UUID,
         fileAccess: any FileAccess = LiveFileAccess()
     ) throws -> String {
-        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        // A name that starts with a dot is hidden, and no scan would
-        // ever list what was put in it.
-        guard !name.isEmpty, !name.hasPrefix("."), name.utf8.count <= 255,
-              !name.contains(where: { "/\\:".contains($0) || $0.isNewline })
-        else { throw FolderError.badName(name) }
+        let name = try Self.usableName(name)
         let parent = MediaPath.normalize(parent)
         let path = parent.isEmpty ? name : "\(parent)/\(name)"
         guard !Self.isReservedFolder(path) else {
@@ -154,6 +149,46 @@ extension LibraryDatabase {
         try fileAccess.createFolder(at: folder)
         AppLog.shared.info("moves", "created folder \(path)")
         return path
+    }
+
+    /// A name for a folder or a file, as typed. One that starts with a dot
+    /// is hidden, and no scan would ever list it or what was put in it.
+    private static func usableName(_ typed: String) throws -> String {
+        let name = typed.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty, !name.hasPrefix("."), name.utf8.count <= 255,
+              !name.contains(where: { "/\\:".contains($0) || $0.isNewline })
+        else { throw FolderError.badName(name) }
+        return name
+    }
+
+    /// Give a file another name in the folder it is in, logged as a run of
+    /// its own. The extension stays: it says what the file is, and one
+    /// left off or changed is put back on. Returns its new path.
+    public func renameFile(
+        _ itemID: UUID, to typed: String, fileAccess: any FileAccess = LiveFileAccess()
+    ) throws -> String {
+        guard let item = try writer.read({ try MediaItem.fetchOne($0, key: itemID) }) else {
+            throw MoveError.itemNotFound
+        }
+        if let refusal = Self.refusal(of: item, sourceID: item.sourceID) { throw FolderError.moveFailed(refusal) }
+        var name = try Self.usableName(typed)
+        let kept = (item.fileName as NSString).pathExtension
+        if !kept.isEmpty, (name as NSString).pathExtension.caseInsensitiveCompare(kept) != .orderedSame {
+            name = try Self.usableName("\(name).\(kept)")
+        }
+        let wanted = item.folderPath.isEmpty ? name : "\(item.folderPath)/\(name)"
+        guard wanted != item.relativePath else { return wanted }
+        let place = try root(ofSource: item.sourceID, holding: wanted, fileAccess: fileAccess)
+        if wanted.caseInsensitiveCompare(item.relativePath) != .orderedSame {
+            // A row whose file is missing holds its path too.
+            let taken = try writer.read { db in
+                try MediaItem.filter(
+                    sql: "sourceID = ? AND relativePath = ? COLLATE NOCASE AND parentMediaItemID IS NULL",
+                    arguments: [item.sourceID, wanted]).fetchCount(db) > 0
+            }
+            guard !taken, !fileAccess.isReachable(place) else { throw FolderError.exists(wanted) }
+        }
+        return try moveFile(itemID: itemID, to: wanted, sessionID: UUID(), fileAccess: fileAccess).toPath
     }
 
     /// Move items' files into a folder of their own source, as one run in
@@ -218,12 +253,37 @@ extension LibraryDatabase {
         guard !Self.isFolder(parent, orInside: from) else { throw FolderError.intoItself(from) }
         let to = parent.isEmpty ? name : "\(parent)/\(name)"
         guard to.caseInsensitiveCompare(from) != .orderedSame else { throw FolderError.alreadyThere(from) }
-
-        let fromURL = try root(ofSource: sourceID, holding: from, fileAccess: fileAccess)
         _ = try root(ofSource: sourceID, holding: parent, fileAccess: fileAccess)
+        return try relocateFolder(from, to: to, sourceID: sourceID, fileAccess: fileAccess)
+    }
+
+    /// Give a folder another name where it is. A move like any other, so
+    /// it is logged and can be put back.
+    public func renameFolder(
+        _ requested: String, to typed: String, sourceID: UUID, fileAccess: any FileAccess = LiveFileAccess()
+    ) throws -> MovedFolder {
+        let from = MediaPath.normalize(requested)
+        guard !from.isEmpty else { throw FolderError.badName(requested) }
+        let name = try Self.usableName(typed)
+        let parent = MediaPath.folder(of: from)
+        let to = parent.isEmpty ? name : "\(parent)/\(name)"
+        for path in [from, to] where Self.isReservedFolder(path) {
+            throw FolderError.reserved(String(path.prefix { $0 != "/" }))
+        }
+        guard to != from else { throw FolderError.alreadyThere(from) }
+        return try relocateFolder(from, to: to, sourceID: sourceID, fileAccess: fileAccess)
+    }
+
+    private func relocateFolder(
+        _ from: String, to: String, sourceID: UUID, fileAccess: any FileAccess
+    ) throws -> MovedFolder {
+        // Only letters change case: the folder is found under both names on
+        // most drives, and is in its own way.
+        let caseOnly = to.caseInsensitiveCompare(from) == .orderedSame
+        let fromURL = try root(ofSource: sourceID, holding: from, fileAccess: fileAccess)
         let toURL = try root(ofSource: sourceID, holding: to, fileAccess: fileAccess)
         guard fileAccess.isReachable(fromURL) else { throw FolderError.missing(from) }
-        guard !fileAccess.isReachable(toURL) else { throw FolderError.exists(to) }
+        guard caseOnly || !fileAccess.isReachable(toURL) else { throw FolderError.exists(to) }
 
         let sessionID = UUID()
         let intents = try writer.write { db -> [PendingMove] in
@@ -239,7 +299,7 @@ extension LibraryDatabase {
                 .filter(sql: "folderPath LIKE ? ESCAPE '\\' OR folderPath LIKE ? ESCAPE '\\'",
                         arguments: [Self.likeLiteral(to), Self.likeLiteral(to) + "/%"])
                 .fetchCount(db)
-            guard taken == 0 else { throw FolderError.exists(to) }
+            guard caseOnly || taken == 0 else { throw FolderError.exists(to) }
             let depth = from.split(separator: "/").count
             return try items.map { item in
                 let rest = item.relativePath.split(separator: "/").dropFirst(depth).joined(separator: "/")

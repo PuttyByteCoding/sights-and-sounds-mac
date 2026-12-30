@@ -129,6 +129,8 @@ public enum ServiceRequest: Codable, Equatable, Sendable {
     case itemsInFolder(path: String, sourceID: UUID)
     case createFolder(name: String, parent: String, sourceID: UUID)
     case moveFolder(path: String, parent: String, sourceID: UUID)
+    case renameFolder(path: String, name: String, sourceID: UUID)
+    case renameFile(itemID: UUID, name: String)
     case moveItems(itemIDs: [UUID], folder: String, sourceID: UUID, sessionID: UUID)
 
     // StorageTesting
@@ -522,6 +524,10 @@ extension ServiceRequest {
             return try json(await service.createFolder(named: name, in: parent, sourceID: sourceID))
         case .moveFolder(let path, let parent, let sourceID):
             return try json(await service.moveFolder(path, into: parent, sourceID: sourceID))
+        case .renameFolder(let path, let name, let sourceID):
+            return try json(await service.renameFolder(path, to: name, sourceID: sourceID))
+        case .renameFile(let itemID, let name):
+            return try json(await service.renameFile(itemID, to: name))
         case .moveItems(let itemIDs, let folder, let sourceID, let sessionID):
             return try json(await service.moveItems(
                 itemIDs, toFolder: folder, sourceID: sourceID, sessionID: sessionID))

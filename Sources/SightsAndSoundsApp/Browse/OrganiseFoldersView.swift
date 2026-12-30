@@ -1,22 +1,31 @@
-import CoreTransferable
+import AppKit
 import SightsAndSoundsKit
 import SwiftUI
 
 /// What a drag in the Organise window carries: one row's file, as the
-/// list adds a payload for every other selected row, or a folder. Data
-/// with its own shape, so a row dragged from another window is not taken
-/// for either.
-struct OrganiseFilesDrag: Codable, Transferable, Equatable {
+/// list adds a payload for every other selected row, or a folder. A kind
+/// of its own, so a row dragged from another window is not taken for
+/// either.
+struct OrganiseFilesDrag: Codable, Equatable {
     var organiseItemIDs: [UUID]
     var folder: OrganiseFolderDrag?
 
-    static var transferRepresentation: some TransferRepresentation {
-        DataRepresentation(contentType: .data) { payload in
-            try JSONEncoder().encode(payload)
-        } importing: { data in
-            try JSONDecoder().decode(OrganiseFilesDrag.self, from: data)
+    @MainActor var pasteboardItem: NSPasteboardItem? {
+        guard let data = try? JSONEncoder().encode(self) else { return nil }
+        let item = NSPasteboardItem()
+        item.setData(data, forType: .organiseDrag)
+        return item
+    }
+
+    @MainActor static func read(from pasteboard: NSPasteboard) -> [OrganiseFilesDrag] {
+        (pasteboard.pasteboardItems ?? []).compactMap { item in
+            item.data(forType: .organiseDrag).flatMap { try? JSONDecoder().decode(OrganiseFilesDrag.self, from: $0) }
         }
     }
+}
+
+extension NSPasteboard.PasteboardType {
+    static let organiseDrag = NSPasteboard.PasteboardType("com.puttybyte.sights-and-sounds.organise-drag")
 }
 
 /// A dragged folder, and the source it is a folder of.
@@ -33,9 +42,33 @@ struct OrganiseFoldersView: View {
     /// Moves by template are waiting or running; hand moves wait for them.
     let movesPending: Bool
 
-    @State private var targeted: String?
-    @State private var newFolderParent: String?
-    @State private var newFolderName = ""
+    @State private var asking: Question?
+    @State private var typedName = ""
+
+    /// What a name is being asked for.
+    enum Question: Equatable {
+        case newFolder(parent: String)
+        case folder(String)
+        case file(MediaItem)
+
+        var title: String {
+            switch self {
+            case .newFolder: "New Folder"
+            case .folder: "Rename Folder"
+            case .file: "Rename File"
+            }
+        }
+
+        /// What the field starts with. A file's extension is not offered:
+        /// it stays whatever is typed.
+        var suggestion: String {
+            switch self {
+            case .newFolder: ""
+            case .folder(let path): MediaPath.fileName(of: path)
+            case .file(let item): (item.fileName as NSString).deletingPathExtension
+            }
+        }
+    }
 
     var body: some View {
         SidePanelSplit(.organiseFolders, side: .leading) {
@@ -55,12 +88,12 @@ struct OrganiseFoldersView: View {
         .followsLibraryChanges(model, [.items]) {
             Task { await folders.reload(readingDisk: false) }
         }
-        .alert("New Folder", isPresented: askingForName) {
-            TextField("Name", text: $newFolderName)
-            Button("Create") { create() }
+        .alert(asking?.title ?? "", isPresented: isAsking, presenting: asking) { question in
+            TextField("Name", text: $typedName)
+            Button(isNewFolder(question) ? "Create" : "Rename") { answer(question) }
             Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("Made inside \(newFolderParent.flatMap { $0.isEmpty ? nil : $0 } ?? sourceName).")
+        } message: { question in
+            Text(explanation(of: question))
         }
     }
 
@@ -85,7 +118,7 @@ struct OrganiseFoldersView: View {
                 }
             }
             .labelsHidden()
-            Button("New Folder…") { ask(in: folders.openFolder) }
+            Button("New Folder…") { ask(.newFolder(parent: folders.openFolder)) }
                 .buttonStyle(SecondaryButtonStyle(compact: true))
                 .disabled(folders.sourceID == nil)
                 .help("Make a folder inside the one that is open")
@@ -104,37 +137,38 @@ struct OrganiseFoldersView: View {
     }
 
     private var tree: some View {
-        ScrollView {
-            LazyVStack(spacing: 1) {
-                ForEach(folders.rows(sourceName: sourceName)) { row in
-                    folderRow(row)
-                }
-            }
-            .padding(.vertical, 6)
-        }
+        OrganiseTree(
+            root: folders.root(sourceName: sourceName), openFolder: folders.openFolder,
+            collapsed: folders.collapsed,
+            drag: { path in
+                guard let sourceID = folders.sourceID, Self.canDrag(path) else { return nil }
+                return OrganiseFilesDrag(
+                    organiseItemIDs: [], folder: OrganiseFolderDrag(path: path, sourceID: sourceID))
+            },
+            canDrop: canTake, onDrop: take,
+            onOpen: { folders.show(folder: $0) },
+            onFold: { path, isFolded in
+                if isFolded { folders.collapsed.insert(path) } else { folders.collapsed.remove(path) }
+            },
+            onRename: { if canRename($0) { ask(.folder($0)) } },
+            menu: folderMenu)
     }
 
     /// The source's own row is only dropped on; the folders the app keeps
     /// for itself stay where they are.
-    @ViewBuilder private func folderRow(_ row: OrganiseFolders.Row) -> some View {
-        if let sourceID = folders.sourceID, Self.canDrag(row.path) {
-            folderTarget(row).draggable(OrganiseFilesDrag(
-                organiseItemIDs: [], folder: OrganiseFolderDrag(path: row.path, sourceID: sourceID))) {
-                dragPreview(1, row.name)
-            }
-        } else {
-            folderTarget(row)
-        }
-    }
-
     static func canDrag(_ path: String) -> Bool {
         !path.isEmpty && !LibraryDatabase.isReservedFolder(path)
     }
 
+    private func canTake(_ dropped: [OrganiseFilesDrag], into parent: String) -> Bool {
+        guard canMove, !dropped.isEmpty else { return false }
+        guard let folder = dropped.lazy.compactMap(\.folder).first else { return true }
+        return folder.sourceID == folders.sourceID && folder.path != parent && !parent.hasPrefix(folder.path + "/")
+    }
+
     private func take(_ dropped: [OrganiseFilesDrag], into parent: String) -> Bool {
-        guard canMove else { return false }
+        guard canTake(dropped, into: parent) else { return false }
         if let folder = dropped.lazy.compactMap(\.folder).first {
-            guard folder.sourceID == folders.sourceID, folder.path != parent else { return false }
             Task { await folders.moveFolder(folder.path, into: parent) }
             return true
         }
@@ -144,37 +178,36 @@ struct OrganiseFoldersView: View {
         return true
     }
 
-    private func folderTarget(_ row: OrganiseFolders.Row) -> some View {
-        OrganiseFolderRow(
-            row: row, isOpen: folders.openFolder == row.path,
-            isCollapsed: folders.collapsed.contains(row.path), isTargeted: targeted == row.path,
-            onToggle: { toggle(row.path) },
-            onOpen: { Task { await folders.open(folder: row.path) } })
-            .dropDestination(for: OrganiseFilesDrag.self) { dropped, _ in
-                targeted = nil
-                return take(dropped, into: row.path)
-            } isTargeted: { inside in
-                if inside { targeted = row.path } else if targeted == row.path { targeted = nil }
-            }
-            .contextMenu {
-                Button("Move Selected Files Here") { moveSelection(to: row.path) }
-                    .disabled(folders.selection.isEmpty || !canMove)
-                // The same move without a drag: open one folder, then
-                // choose where it goes.
-                Button("Move “\((folders.openFolder as NSString).lastPathComponent)” Here") {
-                    let open = folders.openFolder
-                    Task { await folders.moveFolder(open, into: row.path) }
-                }
-                .disabled(!Self.canDrag(folders.openFolder) || folders.openFolder == row.path || !canMove)
-                Button("New Folder Inside…") { ask(in: row.path) }
-            }
+    /// Right-click on a folder, or on the space below them.
+    private func folderMenu(_ path: String?) -> [OrganiseMenuEntry] {
+        guard let path else { return [newFolderEntry(in: folders.openFolder)] }
+        let open = folders.openFolder
+        return [
+            newFolderEntry(in: path),
+            OrganiseMenuEntry(title: "Rename…", isEnabled: canRename(path)) { ask(.folder(path)) },
+            OrganiseMenuEntry(
+                title: "Move Selected Files Here", isEnabled: !folders.selection.isEmpty && canMove,
+                startsGroup: true
+            ) { moveSelection(to: path) },
+            // The same move without a drag: open one folder, then choose
+            // where it goes.
+            OrganiseMenuEntry(
+                title: "Move “\(open.isEmpty ? sourceName : MediaPath.fileName(of: open))” Here",
+                isEnabled: Self.canDrag(open) && open != path && canMove
+            ) { Task { await folders.moveFolder(open, into: path) } },
+        ]
     }
+
+    private func newFolderEntry(in parent: String) -> OrganiseMenuEntry {
+        let place = parent.isEmpty ? sourceName : MediaPath.fileName(of: parent)
+        return OrganiseMenuEntry(title: "New Folder in “\(place)”…", isEnabled: folders.sourceID != nil) {
+            ask(.newFolder(parent: parent))
+        }
+    }
+
+    private func canRename(_ path: String) -> Bool { Self.canDrag(path) && canMove }
 
     private var canMove: Bool { !movesPending && !folders.isMoving }
-
-    private func toggle(_ path: String) {
-        if folders.collapsed.remove(path) == nil { folders.collapsed.insert(path) }
-    }
 
     // MARK: - Files
 
@@ -208,47 +241,26 @@ struct OrganiseFoldersView: View {
         return folders.selection.isEmpty ? count : "\(count) · \(folders.selection.count) selected"
     }
 
-    @ViewBuilder private var files: some View {
-        if folders.items.isEmpty {
-            Text(folders.isReading ? "Reading…" : "No library files directly in this folder.")
-                .font(Theme.ui(12.5))
-                .foregroundStyle(Theme.Text.meta)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-        } else {
-            List(selection: $folders.selection) {
-                ForEach(folders.items) { item in
-                    fileRow(item)
+    private var files: some View {
+        OrganiseFileList(
+            items: folders.items, selection: folders.selection,
+            onSelect: { folders.selection = $0 },
+            onRename: { if canMove { ask(.file($0)) } },
+            menu: fileMenu)
+            .overlay {
+                if folders.items.isEmpty {
+                    Text(folders.isReading ? "Reading…" : "No library files directly in this folder.")
+                        .font(Theme.ui(12.5))
+                        .foregroundStyle(Theme.Text.meta)
+                        .allowsHitTesting(false)
                 }
             }
-            .scrollContentBackground(.hidden)
-        }
     }
 
-    private func fileRow(_ item: MediaItem) -> some View {
-        HStack(spacing: 10) {
-            Text(item.fileName)
-                .font(Theme.mono(11.5))
-                .foregroundStyle(Theme.Text.primary)
-                .lineLimit(1)
-                .truncationMode(.middle)
-            Spacer(minLength: 8)
-            Text(ByteCountFormatter.string(fromByteCount: item.fileSize, countStyle: .file))
-                .font(Theme.mono(10.5))
-                .foregroundStyle(Theme.Text.meta)
-        }
-        .contentShape(Rectangle())
-        .draggable(OrganiseFilesDrag(organiseItemIDs: [item.id])) {
-            dragPreview(folders.draggedCount(from: item), item.fileName)
-        }
-    }
-
-    private func dragPreview(_ count: Int, _ name: String) -> some View {
-        Text(count == 1 ? name : "\(count) files")
-            .font(Theme.ui(12, .semibold))
-            .foregroundStyle(Theme.Text.primary)
-            .padding(.vertical, 5)
-            .padding(.horizontal, 10)
-            .background(RoundedRectangle(cornerRadius: Theme.Radius.control).fill(Theme.Surface.raised))
+    private func fileMenu(_ item: MediaItem?) -> [OrganiseMenuEntry] {
+        let newFolder = newFolderEntry(in: folders.openFolder)
+        guard let item else { return [newFolder] }
+        return [OrganiseMenuEntry(title: "Rename…", isEnabled: canMove) { ask(.file(item)) }, newFolder]
     }
 
     // MARK: - Actions
@@ -264,67 +276,35 @@ struct OrganiseFoldersView: View {
         Task { await folders.move(ids, to: folder) }
     }
 
-    private var askingForName: Binding<Bool> {
-        Binding(get: { newFolderParent != nil }, set: { if !$0 { newFolderParent = nil } })
+    private var isAsking: Binding<Bool> {
+        Binding(get: { asking != nil }, set: { if !$0 { asking = nil } })
     }
 
-    private func ask(in parent: String) {
-        newFolderName = ""
-        newFolderParent = parent
+    private func isNewFolder(_ question: Question) -> Bool {
+        if case .newFolder = question { true } else { false }
     }
 
-    private func create() {
-        guard let parent = newFolderParent else { return }
-        let name = newFolderName
-        Task { await folders.createFolder(named: name, in: parent) }
-    }
-}
-
-private struct OrganiseFolderRow: View {
-    let row: OrganiseFolders.Row
-    let isOpen: Bool
-    let isCollapsed: Bool
-    let isTargeted: Bool
-    let onToggle: () -> Void
-    let onOpen: () -> Void
-
-    var body: some View {
-        HStack(spacing: 6) {
-            Button(action: onToggle) {
-                Image(systemName: isCollapsed ? "chevron.right" : "chevron.down")
-                    .font(Theme.ui(9))
-                    .foregroundStyle(Theme.Text.meta)
-                    .frame(width: 12)
-            }
-            .buttonStyle(.plain)
-            .opacity(row.hasChildren ? 1 : 0)
-            .disabled(!row.hasChildren)
-            .accessibilityLabel(isCollapsed ? "Show folders inside" : "Hide folders inside")
-            Image(systemName: row.depth == 0 ? "externaldrive" : "folder")
-                .font(Theme.ui(11))
-                .foregroundStyle(Theme.Text.quaternary)
-            Text(row.name)
-                .font(Theme.ui(12.5))
-                .foregroundStyle(isOpen ? Theme.Text.primary : Theme.Text.secondary)
-                .lineLimit(1)
-                .truncationMode(.middle)
-            Spacer(minLength: 6)
-            Text("\(row.count)")
-                .font(Theme.mono(10.5))
-                .foregroundStyle(Theme.Text.meta)
+    private func explanation(of question: Question) -> String {
+        switch question {
+        case .newFolder(let parent): "Made inside \(parent.isEmpty ? sourceName : parent)."
+        case .folder(let path): "\(path) and everything in it. Move history can put it back."
+        case .file(let item): "\(item.fileName) keeps its extension. Move history can put it back."
         }
-        .padding(.leading, 8 + CGFloat(row.depth) * 14)
-        .padding(.trailing, 12)
-        .padding(.vertical, 5)
-        .background(isOpen ? Theme.Surface.selectedRow : .clear)
-        .overlay {
-            if isTargeted {
-                RoundedRectangle(cornerRadius: Theme.Radius.chip)
-                    .stroke(Theme.Accent.amber, lineWidth: 2)
+    }
+
+    private func ask(_ question: Question) {
+        typedName = question.suggestion
+        asking = question
+    }
+
+    private func answer(_ question: Question) {
+        let name = typedName
+        Task {
+            switch question {
+            case .newFolder(let parent): await folders.createFolder(named: name, in: parent)
+            case .folder(let path): await folders.renameFolder(path, to: name)
+            case .file(let item): await folders.renameFile(item, to: name)
             }
         }
-        .contentShape(Rectangle())
-        .onTapAsButton(perform: onOpen)
-        .help(row.path.isEmpty ? row.name : row.path)
     }
 }

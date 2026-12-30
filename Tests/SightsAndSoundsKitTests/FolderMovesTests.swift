@@ -141,6 +141,57 @@ import Testing
         }
     }
 
+    /// A rename is a move in the same place: whole, logged, put back.
+    @Test func aFolderIsRenamedWithEverythingInIt() async throws {
+        let f = try Fixture()
+        defer { f.tearDown() }
+        let source = f.source.id
+        _ = try await f.service.moveItems([f.a.id], toFolder: "Shows/Live/1999", sourceID: source)
+        #expect(try await f.service.renameFolder("Shows/Live", to: " Gigs ", sourceID: source)
+            == MovedFolder(path: "Shows/Gigs", items: 1))
+        #expect(f.exists("Shows/Gigs/1999/a.mp4") && !f.exists("Shows/Live"))
+        #expect(try f.path(of: f.a) == "Shows/Gigs/1999/a.mp4")
+
+        // Only the case of a letter: the same folder on most drives.
+        #expect(try await f.service.renameFolder("Shows/Gigs", to: "gigs", sourceID: source).path == "Shows/gigs")
+        #expect(try FileManager.default.contentsOfDirectory(atPath: f.root.appendingPathComponent("Shows").path)
+            == ["gigs"])
+        #expect(try f.path(of: f.a) == "Shows/gigs/1999/a.mp4")
+
+        _ = try await f.service.createFolder(named: "Taken", in: "Shows", sourceID: source)
+        let refused: [(String, String, FolderError)] = [
+            ("Shows/gigs", "Taken", .exists("Shows/Taken")), ("Shows/gigs", "a/b", .badName("a/b")),
+            ("Shows/gigs", " ", .badName("")), ("Shows/gigs", "gigs", .alreadyThere("Shows/gigs")),
+            ("", "x", .badName("")), ("Shows", "_ToDelete", .reserved("_ToDelete")),
+            ("_ToDelete", "x", .reserved("_ToDelete")), ("Gone", "x", .missing("Gone")),
+        ]
+        for (folder, name, error) in refused {
+            await #expect(throws: error, "\(folder) to \(name)") {
+                try await f.service.renameFolder(folder, to: name, sourceID: source)
+            }
+        }
+        #expect(try await f.library.writer.read { try PendingMove.fetchCount($0) } == 0)
+    }
+
+    /// A file keeps its extension, and never takes a name in use.
+    @Test func aFileIsRenamedInItsFolder() async throws {
+        let f = try Fixture()
+        defer { f.tearDown() }
+        #expect(try await f.service.renameFile(f.a.id, to: "Opening night") == "Opening night.mp4")
+        #expect(f.exists("Opening night.mp4") && !f.exists("a.mp4"))
+        #expect(try f.path(of: f.a) == "Opening night.mp4")
+        #expect(try await f.service.renameFile(f.a.id, to: "opening NIGHT.MP4") == "opening NIGHT.MP4")
+        #expect(try await f.service.renameFile(f.a.id, to: "take.2") == "take.2.MP4")
+        await #expect(throws: FolderError.exists("b.MP4")) { try await f.service.renameFile(f.a.id, to: "b") }
+        await #expect(throws: FolderError.self) { try await f.service.renameFile(f.a.id, to: "x/y") }
+        await #expect(throws: FolderError.self) { try await f.service.renameFile(f.a.id, to: ".mp4") }
+        #expect(f.exists("take.2.MP4") && f.exists("b.mp4"))
+
+        let last = try #require(try await f.service.moveSessions().first)
+        #expect(try await f.service.revertMoveSession(sessionID: last.id).reverted == 1)
+        #expect(f.exists("opening NIGHT.MP4"))
+    }
+
     @Test func aFolderThatCannotGoThereStays() async throws {
         let f = try Fixture()
         defer { f.tearDown() }

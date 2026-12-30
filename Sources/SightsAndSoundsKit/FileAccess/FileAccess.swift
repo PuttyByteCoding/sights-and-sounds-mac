@@ -134,16 +134,30 @@ public struct LiveFileAccess: FileAccess {
         try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
     }
 
+    /// The two paths are one place on the drive, spelled twice.
+    private static func isOneFile(_ a: URL, _ b: URL) -> Bool {
+        var first = stat(), second = stat()
+        return a.path.caseInsensitiveCompare(b.path) == .orderedSame
+            && lstat(a.path, &first) == 0 && lstat(b.path, &second) == 0
+            && first.st_dev == second.st_dev && first.st_ino == second.st_ino
+    }
+
     public func moveFolder(at url: URL, to destination: URL) throws {
         // Not `moveItem`, which copies the whole folder and deletes the
         // original when the system cannot rename it.
         if renamex_np(url.path, destination.path, UInt32(RENAME_EXCL)) == 0 { return }
         var code = errno
+        // A new case for the same letters finds the folder itself in the
+        // way, on a drive that ignores case.
+        if code == EEXIST, Self.isOneFile(url, destination) {
+            if rename(url.path, destination.path) == 0 { return }
+            code = errno
+        }
         if code == ENOTSUP || code == EINVAL {
             // A drive that cannot promise not to overwrite: looked at
             // first instead. Even so a rename replaces only an empty
             // folder, never one with something in it.
-            guard !FileManager.default.fileExists(atPath: destination.path) else {
+            guard !FileManager.default.fileExists(atPath: destination.path) || Self.isOneFile(url, destination) else {
                 throw CocoaError(.fileWriteFileExists)
             }
             if rename(url.path, destination.path) == 0 { return }
