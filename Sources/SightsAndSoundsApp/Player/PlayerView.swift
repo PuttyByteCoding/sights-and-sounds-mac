@@ -442,6 +442,7 @@ private struct PlayerContent: View {
     private static let videoFloor: CGFloat = 150
     private static let handleThickness: CGFloat = 5  // 1 pt line + 2×2 padding
     @State private var contentSize: CGSize = .zero
+    @State private var queueRailWidth = SidePanel.playerQueueRail.savedWidth
     @State private var chromeHeight: CGFloat = 0  // transport block
     /// The file-name strip above the video. Measured, not assumed:
     /// a long name wraps to a second line and the video floor must
@@ -454,9 +455,28 @@ private struct PlayerContent: View {
         guard model.showsRail else { return 0 }
         let stored = CGFloat(layout.railWidth)
         guard contentSize.width > 0 else { return stored }
-        let leftRail = model.panels.rail ? QueueRailView.width : 0
+        let leftRail = model.panels.rail ? effectiveQueueRailWidth + Self.handleThickness : 0
         let ceiling = max(220, contentSize.width - Self.videoFloor - Self.handleThickness - leftRail)
         return min(stored, ceiling)
+    }
+
+    /// The left rail gives way to the video and the right rail at its
+    /// narrowest.
+    private var queueRailCeiling: CGFloat {
+        let rightRail = model.showsRail ? 220 + Self.handleThickness : 0
+        return max(
+            SidePanel.playerQueueRail.floor,
+            contentSize.width - Self.videoFloor - Self.handleThickness - rightRail)
+    }
+
+    private var effectiveQueueRailWidth: CGFloat {
+        contentSize.width > 0 ? min(queueRailWidth, queueRailCeiling) : queueRailWidth
+    }
+
+    private func dragQueueRail(_ translation: CGFloat) {
+        let base = dragBase ?? effectiveQueueRailWidth
+        dragBase = base
+        queueRailWidth = min(max(SidePanel.playerQueueRail.floor, base + translation), queueRailCeiling).rounded()
     }
 
     private var verticalCeiling: CGFloat {
@@ -550,7 +570,14 @@ private struct PlayerContent: View {
         VStack(spacing: 0) {
             HStack(spacing: 0) {
                 if model.panels.rail {
-                    QueueRailView()
+                    QueueRailView(width: effectiveQueueRailWidth)
+                    VerticalResizeHandle(
+                        onDrag: { dragQueueRail($0) },
+                        onEnd: {
+                            dragBase = nil
+                            SidePanel.playerQueueRail.save(queueRailWidth)
+                        },
+                        onDoubleClick: { model.togglePanel(.rail) })
                 }
                 leftColumn
                 if model.showsRail {

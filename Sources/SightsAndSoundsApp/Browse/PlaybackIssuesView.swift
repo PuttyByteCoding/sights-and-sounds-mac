@@ -28,11 +28,7 @@ struct PlaybackIssuesView: View {
             ReviewHeader(
                 headline: "\(issues.count) files flagged", resolved: resolvedThisPass, resolvedWord: "fixed",
                 safety: "Every fix archives the original first.")
-            HStack(spacing: 0) {
-                rail
-                Rectangle().fill(Theme.Border.standard).frame(width: 1)
-                issuesCentre
-            }
+            SidePanelSplit(.playbackIssues, side: .leading) { rail } rest: { issuesCentre }
             footer
         }
         .frame(minWidth: 860, minHeight: 560)
@@ -83,7 +79,6 @@ struct PlaybackIssuesView: View {
             Rectangle().fill(Theme.Border.standard).frame(height: 1)
             safetyBlock
         }
-        .frame(width: 262)
         .background(Theme.Surface.sidebar)
     }
 

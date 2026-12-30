@@ -27,7 +27,6 @@ struct OrganiseView: View {
     @State private var tab: Tab = .folders
     @State private var folders: OrganiseFolders
     @State private var template = "%Band/%Year"
-    @State private var planWidth = AppSettingsStore.shared.current.organisePlanWidth
     /// The plan, made off the main actor.
     @State private var planner = OrganisePlanner()
     @State private var sessions: [LibraryDatabase.MoveSession] = []
@@ -166,12 +165,8 @@ struct OrganiseView: View {
     // MARK: - Plan
 
     private var planTab: some View {
-        OrganiseSplit(
-            side: .trailing, width: $planWidth,
-            standardWidth: AppSettings.standardOrganisePlanWidth,
-            onSettled: { AppSettingsStore.shared.update { $0.organisePlanWidth = planWidth } }
-        ) {
-            planSidebar
+        SidePanelSplit(.organisePlan, side: .trailing) {
+            planSidebar.background(Theme.Surface.raised)
         } rest: {
             VStack(spacing: 0) {
                 templateBlock

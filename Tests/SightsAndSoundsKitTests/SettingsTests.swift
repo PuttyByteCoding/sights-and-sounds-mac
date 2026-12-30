@@ -400,23 +400,27 @@ import Testing
     }
 }
 
-/// The Organise window's two dividers stay where they were dragged,
-/// and a damaged width cannot hide a column.
-@Suite struct OrganiseDividerSettingsTests {
-    @Test func theOrganiseDividersAreKept() throws {
+/// Side panels stay where they were dragged.
+@Suite struct PanelWidthSettingsTests {
+    @Test func draggedWidthsAreKept() throws {
         let absent = try JSONDecoder().decode(AppSettings.self, from: Data("{}".utf8))
-        #expect(absent.organiseFoldersWidth == 320)
-        #expect(absent.organisePlanWidth == 300)
+        #expect(absent.panelWidths.isEmpty)
         var settings = AppSettings()
-        settings.organiseFoldersWidth = 610
-        settings.organisePlanWidth = 450
+        settings.panelWidths["jobDetails"] = 610
         let kept = try JSONDecoder().decode(AppSettings.self, from: JSONEncoder().encode(settings))
-        #expect(kept.organiseFoldersWidth == 610)
-        #expect(kept.organisePlanWidth == 450)
+        #expect(kept.panelWidths == ["jobDetails": 610])
         let damaged = try JSONDecoder().decode(
-            AppSettings.self, from: Data(#"{"organiseFoldersWidth": -5, "organisePlanWidth": "wide"}"#.utf8))
-        #expect(damaged.organiseFoldersWidth == 220)
-        #expect(damaged.organisePlanWidth == 300)
+            AppSettings.self, from: Data(#"{"panelWidths": {"a": -5, "b": 300}}"#.utf8))
+        #expect(damaged.panelWidths == ["b": 300])
+        let nonsense = try JSONDecoder().decode(AppSettings.self, from: Data(#"{"panelWidths": "wide"}"#.utf8))
+        #expect(nonsense.panelWidths.isEmpty)
+    }
+
+    /// The Organise window's two came first, with a setting each.
+    @Test func theOrganiseWidthsCarryForward() throws {
+        let old = Data(#"{"organiseFoldersWidth": 480, "organisePlanWidth": 350}"#.utf8)
+        let carried = try JSONDecoder().decode(AppSettings.self, from: old)
+        #expect(carried.panelWidths == ["organiseFolders": 480, "organisePlan": 350])
     }
 }
 

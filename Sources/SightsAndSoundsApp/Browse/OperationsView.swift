@@ -46,12 +46,10 @@ struct OperationsView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 0) {
+            SidePanelSplit(.operationList, side: .leading) {
                 operationList
-                Rectangle().fill(Theme.Border.standard).frame(width: 1)
-                centre
-                Rectangle().fill(Theme.Border.standard).frame(width: 1)
-                inspector
+            } rest: {
+                SidePanelSplit(.operationDetails, side: .trailing) { inspector } rest: { centre }
             }
             footer
         }
@@ -92,7 +90,6 @@ struct OperationsView: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(12)
         }
-        .frame(width: 250)
         .background(Theme.Surface.sidebar)
     }
 
@@ -365,7 +362,6 @@ struct OperationsView: View {
             }
             .padding(14)
         }
-        .frame(width: 296)
         .background(Theme.Surface.raised)
     }
 

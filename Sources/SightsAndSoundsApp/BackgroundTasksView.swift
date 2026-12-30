@@ -20,6 +20,10 @@ struct BackgroundTasksView: View {
     @State private var selectedJob: JobRecord?
     @State private var filter: StateFilter = .all
     @State private var toast: String?
+    /// With the details dragged wide the list keeps what tells the jobs
+    /// apart; the library and the times are in the details.
+    @State private var tableWidth: CGFloat = 0
+    private var showsAllColumns: Bool { tableWidth == 0 || tableWidth >= 570 }
     /// The sweeps ledger is shut unless it was left open: it is a
     /// maintenance tool, and the lanes and table come first.
     @AppStorage("backgroundTasks.sweepsExpanded") private var sweepsExpanded = false
@@ -109,11 +113,7 @@ struct BackgroundTasksView: View {
             if app.tasksPaused { pausedBanner }
             if !lanes.isEmpty { laneCards }
             SweepPanel(isExpanded: $sweepsExpanded)
-            HStack(spacing: 0) {
-                table
-                Rectangle().fill(Theme.Border.standard).frame(width: 1)
-                inspector
-            }
+            SidePanelSplit(.jobDetails, side: .trailing) { inspector } rest: { table }
         }
         .frame(minWidth: 900, minHeight: 560)
         .defaultToolbarShowsLabels()
@@ -237,9 +237,13 @@ struct BackgroundTasksView: View {
             HStack(spacing: 0) {
                 Color.clear.frame(width: 22)
                 Text("Job").modifier(Theme.sectionLabel()).frame(maxWidth: .infinity, alignment: .leading)
-                Text("Library").modifier(Theme.sectionLabel()).frame(width: 132, alignment: .leading)
+                if showsAllColumns {
+                    Text("Library").modifier(Theme.sectionLabel()).frame(width: 132, alignment: .leading)
+                }
                 Text("Progress").modifier(Theme.sectionLabel()).frame(width: 118, alignment: .leading)
-                Text("Elapsed").modifier(Theme.sectionLabel()).frame(width: 92, alignment: .trailing)
+                if showsAllColumns {
+                    Text("Elapsed").modifier(Theme.sectionLabel()).frame(width: 92, alignment: .trailing)
+                }
                 Text("State").modifier(Theme.sectionLabel()).frame(width: 116, alignment: .leading)
             }
             .padding(.horizontal, 14)
@@ -268,6 +272,7 @@ struct BackgroundTasksView: View {
                                 job: entry.job,
                                 library: entry.library,
                                 selected: selectedJob?.id == entry.job.id,
+                                showsAllColumns: showsAllColumns,
                                 onSelect: { selectedJob = entry.job },
                                 onCancel: { cancel(entry.job, in: entry.libraryID) })
                         }
@@ -276,6 +281,7 @@ struct BackgroundTasksView: View {
             }
         }
         .frame(maxWidth: .infinity)
+        .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { tableWidth = $0 }
     }
 
     // MARK: - Inspector
@@ -298,7 +304,6 @@ struct BackgroundTasksView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
-        .frame(width: 322)
         .background(Theme.Surface.raised)
     }
 
@@ -608,6 +613,7 @@ private struct JobRow: View {
     let job: JobRecord
     let library: String
     let selected: Bool
+    let showsAllColumns: Bool
     let onSelect: () -> Void
     let onCancel: () -> Void
 
@@ -637,11 +643,13 @@ private struct JobRow: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            Text(library)
-                .font(Theme.ui(11.5))
-                .foregroundStyle(Theme.Text.quaternary)
-                .lineLimit(1)
-                .frame(width: 132, alignment: .leading)
+            if showsAllColumns {
+                Text(library)
+                    .font(Theme.ui(11.5))
+                    .foregroundStyle(Theme.Text.quaternary)
+                    .lineLimit(1)
+                    .frame(width: 132, alignment: .leading)
+            }
             Group {
                 if job.state == .running, let total = job.progressTotal, total > 0 {
                     // The bar and the count: a bar alone says "some",
@@ -666,10 +674,12 @@ private struct JobRow: View {
                 }
             }
             .frame(width: 118, alignment: .leading)
-            Text(elapsed)
-                .font(Theme.mono(10))
-                .foregroundStyle(Theme.Text.meta)
-                .frame(width: 92, alignment: .trailing)
+            if showsAllColumns {
+                Text(elapsed)
+                    .font(Theme.mono(10))
+                    .foregroundStyle(Theme.Text.meta)
+                    .frame(width: 92, alignment: .trailing)
+            }
             HStack(spacing: 6) {
                 StatePill(state: job.state)
                 if job.state == .queued || job.state == .running {

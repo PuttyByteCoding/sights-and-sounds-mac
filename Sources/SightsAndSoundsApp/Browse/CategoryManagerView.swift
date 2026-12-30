@@ -73,12 +73,10 @@ struct CategoryManagerView: View {
     }
 
     var body: some View {
-        HStack(spacing: 0) {
+        SidePanelSplit(.tagManagerCategories, side: .leading) {
             sidebar
-            Rectangle().fill(Theme.Border.standard).frame(width: 1)
-            centre
-            Rectangle().fill(Theme.Border.standard).frame(width: 1)
-            inspector
+        } rest: {
+            SidePanelSplit(.tagManagerInspector, side: .trailing) { inspector } rest: { centre }
         }
         .frame(minWidth: 980, minHeight: 560)
         .background(Theme.Surface.content)
@@ -187,7 +185,6 @@ struct CategoryManagerView: View {
                     .padding(10)
             }
         }
-        .frame(width: 246)
         .background(Theme.Surface.raised)
     }
 
@@ -571,7 +568,6 @@ struct CategoryManagerView: View {
                 }
             }
         }
-        .frame(width: 326)
         .background(Theme.Surface.raised)
     }
 

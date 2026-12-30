@@ -36,18 +36,14 @@ struct OrganiseFoldersView: View {
     @State private var targeted: String?
     @State private var newFolderParent: String?
     @State private var newFolderName = ""
-    @State private var treeWidth = AppSettingsStore.shared.current.organiseFoldersWidth
 
     var body: some View {
-        OrganiseSplit(
-            side: .leading, width: $treeWidth,
-            standardWidth: AppSettings.standardOrganiseFoldersWidth,
-            onSettled: { AppSettingsStore.shared.update { $0.organiseFoldersWidth = treeWidth } }
-        ) {
+        SidePanelSplit(.organiseFolders, side: .leading) {
             VStack(spacing: 0) {
                 treeHeader
                 tree
             }
+            .background(Theme.Surface.raised)
         } rest: {
             VStack(spacing: 0) {
                 filesHeader

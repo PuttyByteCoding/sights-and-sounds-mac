@@ -13,7 +13,7 @@ struct RulesTabView: View {
     var body: some View {
         HSplitView {
             list.frame(minWidth: 380, idealWidth: 460)
-            editor.frame(minWidth: 340, idealWidth: 400, maxWidth: 560)
+            editor.frame(minWidth: 340, idealWidth: 400, maxWidth: 900)
         }
         .task { await model.reload() }
     }

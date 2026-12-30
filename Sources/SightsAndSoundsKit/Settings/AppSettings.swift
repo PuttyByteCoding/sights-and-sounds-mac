@@ -91,12 +91,9 @@ public struct AppSettings: Codable, Sendable, Equatable {
     /// kept between launches like the player's rail.
     public var tagAnalysisRailWidth: Double
 
-    /// The Organise window's dragged columns, points: the folders in Move
-    /// files, and the summary beside a plan. Kept between launches.
-    public var organiseFoldersWidth: Double
-    public var organisePlanWidth: Double
-    public static let standardOrganiseFoldersWidth: Double = 320
-    public static let standardOrganisePlanWidth: Double = 300
+    /// The side panels that have been dragged, points, by the name the
+    /// app gives each. One that was never dragged is not here.
+    public var panelWidths: [String: Double]
 
     /// The Tag Analysis table's four fixed column widths, dragged to
     /// taste and kept between launches. The Value column takes the rest.
@@ -166,8 +163,7 @@ public struct AppSettings: Codable, Sendable, Equatable {
         playerLayout: PlayerLayoutSettings = PlayerLayoutSettings(),
         videoAnchor: VideoAnchor = .topLeft,
         tagAnalysisRailWidth: Double = 240,
-        organiseFoldersWidth: Double = AppSettings.standardOrganiseFoldersWidth,
-        organisePlanWidth: Double = AppSettings.standardOrganisePlanWidth,
+        panelWidths: [String: Double] = [:],
         tagAnalysisColumns: TagAnalysisColumnWidths = TagAnalysisColumnWidths(),
         ocrSampleIntervalSeconds: Double = 5,
         ocrBudgetSecondsPerRun: Double = 600,
@@ -201,8 +197,7 @@ public struct AppSettings: Codable, Sendable, Equatable {
         self.playerLayout = playerLayout
         self.videoAnchor = videoAnchor
         self.tagAnalysisRailWidth = tagAnalysisRailWidth
-        self.organiseFoldersWidth = organiseFoldersWidth
-        self.organisePlanWidth = organisePlanWidth
+        self.panelWidths = panelWidths
         self.tagAnalysisColumns = tagAnalysisColumns
         self.ocrSampleIntervalSeconds = ocrSampleIntervalSeconds
         self.ocrBudgetSecondsPerRun = ocrBudgetSecondsPerRun
@@ -214,6 +209,8 @@ public struct AppSettings: Codable, Sendable, Equatable {
         self.firefoxProfilePath = firefoxProfilePath
         self.webSearchURL = webSearchURL
     }
+
+    private enum FirstPanelWidths: String, CodingKey { case organiseFoldersWidth, organisePlanWidth }
 
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
@@ -264,12 +261,17 @@ public struct AppSettings: Codable, Sendable, Equatable {
         // the cap that keeps the table on screen.
         tagAnalysisRailWidth = min(900, max(210, container.lenient(
             Double.self, forKey: .tagAnalysisRailWidth) ?? defaults.tagAnalysisRailWidth))
-        // Only the floor: the window itself narrows a width it has no
-        // room for.
-        organiseFoldersWidth = max(220, container.lenient(
-            Double.self, forKey: .organiseFoldersWidth) ?? defaults.organiseFoldersWidth)
-        organisePlanWidth = max(220, container.lenient(
-            Double.self, forKey: .organisePlanWidth) ?? defaults.organisePlanWidth)
+        // The window fits a width to the room it has; only what is not a
+        // width at all is dropped here.
+        var widths = container.lenient([String: Double].self, forKey: .panelWidths) ?? defaults.panelWidths
+        // The first two to be dragged had a setting each.
+        let first = try? decoder.container(keyedBy: FirstPanelWidths.self)
+        for (key, name) in [
+            (FirstPanelWidths.organiseFoldersWidth, "organiseFolders"), (.organisePlanWidth, "organisePlan"),
+        ] where widths[name] == nil {
+            widths[name] = first?.lenient(Double.self, forKey: key)
+        }
+        panelWidths = widths.filter { $0.value.isFinite && $0.value > 0 }
         tagAnalysisColumns = container.lenient(
             TagAnalysisColumnWidths.self, forKey: .tagAnalysisColumns) ?? defaults.tagAnalysisColumns
         ocrSampleIntervalSeconds = container.lenient(

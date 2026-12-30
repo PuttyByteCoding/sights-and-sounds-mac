@@ -110,7 +110,7 @@ struct SchemasTabView: View {
 
     var body: some View {
         HSplitView {
-            list.frame(minWidth: 260, idealWidth: 300, maxWidth: 380)
+            list.frame(minWidth: 260, idealWidth: 300, maxWidth: 900)
             editor.frame(minWidth: 420)
         }
         .task { await model.reload() }

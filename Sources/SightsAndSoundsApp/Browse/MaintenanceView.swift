@@ -69,11 +69,7 @@ struct MaintenanceView: View {
     var body: some View {
         VStack(spacing: 0) {
             header
-            HStack(spacing: 0) {
-                centre
-                Rectangle().fill(Theme.Border.standard).frame(width: 1)
-                sidebar
-            }
+            SidePanelSplit(.maintenance, side: .trailing) { sidebar } rest: { centre }
             footer
         }
         .frame(minWidth: 960, minHeight: 600)
@@ -479,7 +475,6 @@ struct MaintenanceView: View {
             }
             .padding(14)
         }
-        .frame(width: 310)
         .background(Theme.Surface.raised)
     }
 

@@ -283,12 +283,10 @@ struct ImportView: View {
     private var reviewStep: some View {
         VStack(spacing: 0) {
             reviewToolbar
-            HStack(spacing: 0) {
+            SidePanelSplit(.importFolders, side: .leading) {
                 scopeRail
-                Rectangle().fill(Theme.Border.standard).frame(width: 1)
-                fileTable
-                Rectangle().fill(Theme.Border.standard).frame(width: 1)
-                stageRail
+            } rest: {
+                SidePanelSplit(.importStaging, side: .trailing) { stageRail } rest: { fileTable }
             }
             footer
         }
@@ -394,7 +392,6 @@ struct ImportView: View {
                 .padding(12)
             }
         }
-        .frame(width: 264)
         .background(Theme.Surface.raised)
     }
 
@@ -539,7 +536,6 @@ struct ImportView: View {
             Rectangle().fill(Theme.Border.standard).frame(height: 1)
             willApply
         }
-        .frame(width: 340)
         .background(Theme.Surface.raised)
     }
 
