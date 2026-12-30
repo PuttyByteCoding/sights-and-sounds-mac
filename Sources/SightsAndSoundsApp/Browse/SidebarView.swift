@@ -29,9 +29,8 @@ struct SidebarView: View {
     // Per-category tag-narrowing queries (view-only — never the media
     // filter). Keyed by category id, same lifetime as the sets above.
     @State private var tagQueries: [UUID: String] = [:]
-    // One query across every category, typed at the top. View-only like
-    // the per-category ones: it narrows what is listed, never the media.
-    @State private var tagSearch = ""
+    // The search at the top: what is typed, and the tag picked from it.
+    @State private var search = SidebarTagSearch()
     // What the sidebar said back when it refused a click.
     @State private var refusal: String?
     @State private var showSaveFilter = false
@@ -80,28 +79,15 @@ struct SidebarView: View {
             // Pinned above the scroll with the filter block: a search box
             // that scrolls away with the categories is one you have to
             // scroll back to in order to clear.
-            TagQueryField(text: $tagSearch, placeholder: "Search all tags", clearsOnEscape: true)
+            SidebarTagField(search: $search)
                 .padding(.horizontal, 1)
                 .padding(.top, 9)
-            ScrollView {
-                VStack(alignment: .leading, spacing: 0) {
-                    if tagSearch.trimmingCharacters(in: .whitespaces).isEmpty {
-                        savedFiltersSection
-                        mediaTypeSection
-                        sourcesSection
-                        categorySections
-                        statusSection
-                        legend
-                    } else {
-                        // While a search is typed the sidebar is the
-                        // answer to it and nothing else; the rest comes
-                        // back the moment the field is cleared.
-                        searchResults
-                    }
-                }
-                .padding(.horizontal, 8)
-                .padding(.top, 9)
-                .padding(.bottom, 16)
+            // While a search is typed the sidebar is the answer to it and
+            // nothing else; the rest comes back the moment it is done.
+            if search.isActive {
+                SidebarTagResults(search: $search)
+            } else {
+                sections
             }
         }
         // Clear of the traffic lights and the toolbar above them: the
@@ -126,6 +112,22 @@ struct SidebarView: View {
                 title: "Rename Filter", initialName: saved.name,
                 hint: "Another filter's name is refused, not overwritten."
             ) { name in Task { await model.renameSavedFilter(saved, to: name) } }
+        }
+    }
+
+    private var sections: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                savedFiltersSection
+                mediaTypeSection
+                sourcesSection
+                categorySections
+                statusSection
+                legend
+            }
+            .padding(.horizontal, 8)
+            .padding(.top, 9)
+            .padding(.bottom, 16)
         }
     }
 
@@ -433,69 +435,6 @@ struct SidebarView: View {
         }
     }
 
-    // MARK: - Search
-
-    private var missingFound: [CategoryTags] {
-        let ids = Set(SidebarTagSearch.missingMatches(
-            tagSearch, in: model.vocabulary,
-            isSlotted: { model.filter.slot(of: .missingCategory($0)) != nil }).map(\.id))
-        return model.vocabulary.filter { ids.contains($0.category.id) }
-    }
-
-    /// Every status flag, Missing row and tag the typed query finds, the
-    /// tags grouped under their category. The
-    /// rows are the same filter rows as in the categories, so clicking a
-    /// result cycles its slot exactly as it would there.
-    private var searchResults: some View {
-        let found = SidebarTagSearch.matches(
-            tagSearch, in: model.vocabulary, aliases: model.tagAliases,
-            isSlotted: { model.filter.slot(of: $0) != nil })
-        let count = found.reduce(0) { $0 + $1.tags.count }
-        let statuses = SidebarTagSearch.statusMatches(
-            tagSearch, offered: model.counts.offeredFlags,
-            isSlotted: { model.filter.slot(of: .status($0)) != nil })
-        let missing = missingFound
-        return VStack(alignment: .leading, spacing: 0) {
-            // Above the tags: there are few of these, and under eighty
-            // tags they would be out of sight.
-            if !statuses.isEmpty {
-                SidebarSectionLabel("Status")
-                VStack(alignment: .leading, spacing: 1) {
-                    ForEach(statuses, id: \.self) { statusFlagRow($0) }
-                }
-                .padding(.bottom, 11)
-            }
-            if !missing.isEmpty {
-                SidebarSectionLabel("Missing")
-                VStack(alignment: .leading, spacing: 1) {
-                    ForEach(missing) { missingRow(for: $0) }
-                }
-                .padding(.bottom, 11)
-            }
-            SidebarSectionLabel(
-                count == 0 ? "No tags match"
-                    : count >= SidebarTagSearch.limit ? "First \(count) matching tags"
-                    : "\(count) matching tag\(count == 1 ? "" : "s")")
-            ForEach(found) { entry in
-                HStack(spacing: 6) {
-                    RoundedRectangle(cornerRadius: 2)
-                        .fill(Theme.categoryHue(entry.category.colorIndex))
-                        .frame(width: 6, height: 6)
-                    Text(entry.category.name)
-                        .font(Theme.ui(10.5, .medium))
-                        .foregroundStyle(Theme.Text.quaternary)
-                }
-                .padding(.horizontal, 7)
-                .padding(.top, 9)
-                .padding(.bottom, 2)
-                VStack(alignment: .leading, spacing: 1) {
-                    ForEach(entry.tags) { TagFilterRow(tag: $0) }
-                }
-            }
-        }
-        .padding(.top, 11)
-    }
-
     // MARK: - Categories
 
     private var categorySections: some View {
@@ -769,7 +708,7 @@ struct SidebarView: View {
 // MARK: - Section furniture
 
 /// The 10px uppercase label above a group of rows.
-private struct SidebarSectionLabel: View {
+struct SidebarSectionLabel: View {
     let text: String
     init(_ text: String) { self.text = text }
 
@@ -894,14 +833,11 @@ private struct KindRow: View {
 /// which tag rows are SHOWN, never the media query itself.
 private struct TagQueryField: View {
     @Binding var text: String
-    var placeholder = "Filter tags"
+    let placeholder = "Filter tags"
     /// Expanding a category is a statement of intent to find one tag in
     /// it. Taking the keyboard here means the next keystroke narrows the
     /// list instead of falling through to the grid's single-key map.
     var focusOnAppear = false
-    /// Esc empties the field, which for the search at the top of the
-    /// sidebar is also what brings the sidebar back.
-    var clearsOnEscape = false
 
     @FocusState private var focused: Bool
 
@@ -916,11 +852,6 @@ private struct TagQueryField: View {
                 .foregroundStyle(Theme.Text.secondary)
                 .focused($focused)
                 .onAppear { if focusOnAppear { focused = true } }
-                .onKeyPress(.escape) {
-                    guard clearsOnEscape, !text.isEmpty else { return .ignored }
-                    text = ""
-                    return .handled
-                }
             if !text.isEmpty {
                 Button {
                     text = ""

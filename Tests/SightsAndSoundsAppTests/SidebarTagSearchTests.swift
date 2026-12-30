@@ -30,90 +30,130 @@ import Testing
         ]
     }
 
-    @Test func aQueryFindsTagsInEveryCategoryAndKeepsCategoryOrder() {
-        let found = SidebarTagSearch.matches("blue", in: vocabulary, aliases: [:], isSlotted: { _ in false })
-        #expect(found.map(\.category.name) == ["Band", "Venue"])
-        #expect(found.flatMap(\.tags).map(\.name) == ["Blue Orchestra", "Bluebird Hall"])
+    private var index: [TagSearchEntry] {
+        TagSearchEntry.index(
+            vocabulary: vocabulary.map { ($0.category, $0.tags) },
+            aliases: [vocabulary[1].tags[1].id: ["Old Granary"]])
+    }
+
+    private func names(_ query: String, flags: [StatusFlag] = StatusFlag.allCases) -> [String] {
+        SidebarTagSearch.hits(
+            query, index: index, offeredFlags: flags, categories: vocabulary.map(\.category)).map(\.name)
+    }
+
+    // MARK: - Finding
+
+    @Test func aQueryFindsTagsInEveryCategoryTheLikeliestFirst() {
+        #expect(names("blue") == ["Blue Orchestra", "Bluebird Hall"])
+        #expect(names("hall") == ["Bluebird Hall"])
+        // An exact name leads, whatever else holds the word.
+        #expect(names("1999") == ["1999"])
+        // A tag starting with it comes before the row that mentions it.
+        #expect(names("band") == ["Missing — no Band tag"])
     }
 
     @Test func caseAccentsAndPunctuationDoNotMatter() {
-        for query in ["BLUE", "bLuE", "blue", "Blüe", "b.l.u.e"] {
-            let found = SidebarTagSearch.matches(query, in: vocabulary, aliases: [:], isSlotted: { _ in false })
-            #expect(found.flatMap(\.tags).map(\.name) == ["Blue Orchestra", "Bluebird Hall"], "query \(query) found \(found.flatMap(\.tags).map(\.name))")
+        for query in ["BLUE", "bLuE", "Blüe", "b.l.u.e"] {
+            #expect(names(query) == ["Blue Orchestra", "Bluebird Hall"], "\(query)")
         }
-        // Upper-case in the tag, lower in the query.
-        let found = SidebarTagSearch.matches("the barn", in: vocabulary, aliases: [:], isSlotted: { _ in false })
-        #expect(found.flatMap(\.tags).map(\.name) == ["The Barn"])
+        #expect(names("the barn") == ["The Barn"])
     }
 
-    @Test func anAliasFindsItsTag() {
-        let barn = vocabulary[1].tags[1]
-        let found = SidebarTagSearch.matches("shed", in: vocabulary, aliases: [barn.id: ["The Shed"]], isSlotted: { _ in false })
-        #expect(found.flatMap(\.tags).map(\.name) == ["The Barn"])
-    }
-
-    @Test func aTagInTheFilterIsAlwaysFound() {
-        let quartet = vocabulary[0].tags[1]
-        let found = SidebarTagSearch.matches("zzz", in: vocabulary, aliases: [:], isSlotted: { $0 == quartet.id })
-        #expect(found.flatMap(\.tags).map(\.name) == ["Red Quartet"])
+    @Test func anAliasFindsItsTagAndSaysWhy() {
+        let hit = SidebarTagSearch.hits("granary", index: index, offeredFlags: [], categories: []).first
+        #expect(hit?.name == "The Barn" && hit?.alias == "Old Granary" && hit?.group == "Venue")
     }
 
     @Test func blankAndUnmatchedQueriesFindNothing() {
-        #expect(SidebarTagSearch.matches("   ", in: vocabulary, aliases: [:], isSlotted: { _ in false }).isEmpty)
-        #expect(SidebarTagSearch.matches("purple", in: vocabulary, aliases: [:], isSlotted: { _ in false }).isEmpty)
+        #expect(names("   ").isEmpty && names("purple").isEmpty && names("!").isEmpty)
     }
 
     @Test func aBroadQueryIsCapped() {
-        let many = CategoryTags(category: band, tags: (0..<200).map {
+        let many = TagSearchEntry.index(vocabulary: [(band, (0..<200).map {
             SightsAndSoundsKit.Tag(tagCategoryID: band.id, name: "Band \($0)")
-        })
-        let found = SidebarTagSearch.matches("band", in: [many, vocabulary[1]], aliases: [:], isSlotted: { _ in false })
-        #expect(found.reduce(0) { $0 + $1.tags.count } == SidebarTagSearch.limit)
-        #expect(found.count == 1)  // the budget was spent before Venue
-    }
-
-    // MARK: - Status flags and Missing
-
-    @Test func aStatusFlagIsFoundByItsName() {
-        #expect(SidebarTagSearch.statusMatches("review", offered: StatusFlag.allCases, isSlotted: { _ in false }) == [.needsReview])
-        #expect(SidebarTagSearch.statusMatches("CLIP", offered: StatusFlag.allCases, isSlotted: { _ in false }) == [.clip, .embedded, .exported])
-        #expect(SidebarTagSearch.statusMatches("zzz", offered: StatusFlag.allCases, isSlotted: { _ in false }).isEmpty)
-        #expect(SidebarTagSearch.statusMatches("  ", offered: StatusFlag.allCases, isSlotted: { _ in true }).isEmpty)
+        })], aliases: [:])
+        #expect(SidebarTagSearch.hits("band", index: many, offeredFlags: [], categories: []).count
+            == SidebarTagSearch.limit)
     }
 
     @Test func everyStatusFlagCanBeFound() {
         for flag in StatusFlag.allCases {
-            #expect(SidebarTagSearch.statusMatches(flag.displayName, offered: StatusFlag.allCases, isSlotted: { _ in false }).contains(flag))
+            #expect(SidebarTagSearch.statusMatches(flag.displayName, offered: StatusFlag.allCases).contains(flag))
         }
+        #expect(SidebarTagSearch.statusMatches("review", offered: StatusFlag.allCases) == [.needsReview])
+        #expect(SidebarTagSearch.statusMatches("identical", offered: BrowseCounts().offeredFlags).isEmpty,
+                "not found where the library does not offer it")
     }
 
-    /// Not found where the library does not offer it, unless the filter
-    /// already holds it.
-    @Test func aFlagTheLibraryDoesNotOfferIsNotFound() {
-        let offered = BrowseCounts().offeredFlags
-        #expect(!offered.contains(.identicalFile))
-        #expect(SidebarTagSearch.statusMatches("identical", offered: offered, isSlotted: { _ in false }).isEmpty)
-        #expect(SidebarTagSearch.statusMatches(
-            "identical", offered: offered, isSlotted: { $0 == .identicalFile }) == [.identicalFile])
-    }
-
-    @Test func missingFindsARowForEveryCategory() {
-        let found = SidebarTagSearch.missingMatches("missing", in: vocabulary, isSlotted: { _ in false })
-        #expect(found.map(\.name) == ["Band", "Venue", "Year"])
-    }
-
-    @Test func aCategorysNameFindsItsMissingRow() {
-        let found = SidebarTagSearch.missingMatches("venue", in: vocabulary, isSlotted: { _ in false })
-        #expect(found.map(\.name) == ["Venue"])
-        #expect(SidebarTagSearch.missingMatches("missing ven", in: vocabulary, isSlotted: { _ in false }).map(\.name) == ["Venue"])
+    @Test func missingAndACategorysNameFindItsMissingRow() {
+        let categories = vocabulary.map(\.category)
+        #expect(SidebarTagSearch.missingMatches("missing", in: categories).map(\.name) == ["Band", "Venue", "Year"])
+        #expect(SidebarTagSearch.missingMatches("venue", in: categories).map(\.name) == ["Venue"])
+        #expect(SidebarTagSearch.missingMatches("missing ven", in: categories).map(\.name) == ["Venue"])
         // "tag" is in every row's label and says nothing about any.
-        #expect(SidebarTagSearch.missingMatches("tag", in: vocabulary, isSlotted: { _ in false }).isEmpty)
-        #expect(SidebarTagSearch.missingMatches(" ", in: vocabulary, isSlotted: { _ in true }).isEmpty)
+        #expect(SidebarTagSearch.missingMatches("tag", in: categories).isEmpty)
     }
 
-    @Test func aFlagOrMissingRowInTheFilterIsAlwaysFound() {
-        #expect(SidebarTagSearch.statusMatches("zzz", offered: StatusFlag.allCases, isSlotted: { $0 == .favorite }) == [.favorite])
-        let found = SidebarTagSearch.missingMatches("zzz", in: vocabulary, isSlotted: { $0 == band.id })
-        #expect(found.map(\.name) == ["Band"])
+    // MARK: - The two steps
+
+    @Test func theSecondListNarrowsAsYouType() {
+        let all: [SidebarTagSearch.Choice] = [.slot(.optional), .slot(.required), .slot(.excluded)]
+        #expect(SidebarTagSearch.choices("", slot: nil) == all)
+        #expect(SidebarTagSearch.choices("", slot: .required) == all + [.clear])
+        #expect(SidebarTagSearch.choices("EX", slot: nil) == [.slot(.excluded)])
+        #expect(SidebarTagSearch.choices("re", slot: .optional) == [.slot(.required), .clear])
+        #expect(SidebarTagSearch.choices("x", slot: nil) == [.slot(.excluded)])
+        #expect(SidebarTagSearch.choices("q z", slot: nil).isEmpty)
+    }
+
+    @Test func theArrowsStopAtTheEndsAndEscGoesBackAStep() throws {
+        var search = SidebarTagSearch()
+        #expect(!search.isActive && !search.back())
+        search.type("blue")
+        search.move(5, count: 2)
+        #expect(search.highlighted == 1)
+        search.type("blueb")
+        #expect(search.highlighted == 0, "a new list starts at its top")
+        search.move(-1, count: 1)
+        #expect(search.highlighted == 0)
+
+        let hit = try #require(SidebarTagSearch.hits(
+            "blueb", index: index, offeredFlags: [], categories: []).first)
+        search.pick(hit, slot: .excluded)
+        #expect(search.picked == hit && search.text.isEmpty)
+        #expect(search.highlighted == 2, "the place it has now is the one lit")
+        #expect(search.back() && search.picked == nil && search.text == "blueb")
+        #expect(search.back() && !search.isActive)
+    }
+
+    /// The whole of it, on a library: type, Return, Return.
+    @MainActor @Test func pickingATagThenItsPlaceFiltersByIt() async throws {
+        let library = try LibraryDatabase.openInMemory()
+        try library.ensureInfo(name: "Search")
+        let band = band
+        let tag = vocabulary[0].tags[0]
+        try await library.writer.write { db in
+            try band.insert(db)
+            try tag.insert(db)
+        }
+        let model = BrowseModel(libraryID: UUID(), library: library, runner: JobRunner(library: library))
+        await model.refresh(.vocabulary).value
+        var search = SidebarTagSearch()
+        search.type("orch")
+        #expect(model.rowCount(in: search) == 1)
+        model.choose(row: search.highlighted, in: &search)
+        #expect(search.picked?.name == "Blue Orchestra" && model.rowCount(in: search) == 3)
+        search.type("req")
+        model.choose(row: search.highlighted, in: &search)
+        #expect(model.filter.slot(of: tag.id) == .required)
+        #expect(!search.isActive, "done: the sidebar is back")
+
+        search.type("orch")
+        model.choose(row: 0, in: &search)
+        #expect(model.rowCount(in: search) == 4)
+        model.choose(row: 3, in: &search)
+        #expect(model.filter.slot(of: tag.id) == nil)
+        model.choose(row: 9, in: &search)
+        #expect(!search.isActive)
     }
 }
