@@ -18,7 +18,8 @@ public enum RemoteProtocol {
     /// 3 · Clear failed, in Background Tasks.
     /// 4 · A run of hand moves is asked for a few files at a time.
     /// 5 · A folder is moved into another.
-    public static let version = 5
+    /// 6 · Folders and files are renamed.
+    public static let version = 6
 
     public enum Kind {
         public static let hello: UInt8 = 1

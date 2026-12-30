@@ -20,7 +20,7 @@ final class OrganiseFolders {
     private(set) var openFolder = ""
     private(set) var items: [MediaItem] = []
     private(set) var isReading = false
-    /// Files are being moved, or a folder is.
+    /// Files are being moved, or a folder is, or one of either renamed.
     var isMoving: Bool { isMovingFiles || isMovingFolder }
     private(set) var isMovingFiles = false
     private(set) var isMovingFolder = false
@@ -32,10 +32,17 @@ final class OrganiseFolders {
     var collapsed: Set<String> = []
     var status: StatusLineState?
 
-    private var counts: [FolderCount] = []
+    /// The folders inside the source, each with those inside it.
+    private(set) var tree: [FolderNode] = []
+    private var opening: Task<Void, Never>?
+    private var counts: [FolderCount] = [] {
+        didSet { if counts != oldValue { buildTree() } }
+    }
     /// What the last walk of the disk found, empty folders included.
     /// Kept, so that following the library's changes need not walk again.
-    private var onDisk: Set<String> = []
+    private var onDisk: Set<String> = [] {
+        didSet { if onDisk != oldValue { buildTree() } }
+    }
     private var generation = 0
     private let service: any LibraryService
 
@@ -59,6 +66,20 @@ final class OrganiseFolders {
         openFolder = folder
         selection = []
         await reload(readingDisk: false)
+    }
+
+    /// The same, for a key held down: the folder is the open one at once,
+    /// and its files are asked for when the keys rest on it.
+    func show(folder: String) {
+        guard folder != openFolder else { return }
+        openFolder = folder
+        selection = []
+        opening?.cancel()
+        opening = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(80))
+            guard !Task.isCancelled else { return }
+            await self?.reload(readingDisk: false)
+        }
     }
 
     /// The folders and the open one's files, as they are now.
@@ -89,13 +110,23 @@ final class OrganiseFolders {
         }
     }
 
-    /// The tree as rows, the source's own first.
-    func rows(sourceName: String) -> [Row] {
+    private func buildTree() {
         let known = Set(counts.map { $0.path.lowercased() })
         let empty = onDisk.filter { !known.contains($0.lowercased()) }
-        let all = counts.map { ($0.path, $0.count) } + empty.map { ($0, 0) }
-        let atRoot = counts.first { $0.path.isEmpty }?.count ?? 0
-        var rows = [Row(path: "", name: sourceName, depth: 0, count: atRoot, hasChildren: false)]
+        let all = counts.map { (path: $0.path, count: $0.count) } + empty.map { (path: $0, count: 0) }
+        tree = FolderTreeBuilder.build(from: all)
+    }
+
+    /// The source itself, with its folders inside it.
+    func root(sourceName: String) -> FolderNode {
+        FolderNode(
+            path: "", name: sourceName, directCount: counts.first { $0.path.isEmpty }?.count ?? 0, children: tree)
+    }
+
+    /// The tree as the rows it shows, the source's own first.
+    func rows(sourceName: String) -> [Row] {
+        let root = root(sourceName: sourceName)
+        var rows = [Row(path: "", name: root.name, depth: 0, count: root.directCount, hasChildren: false)]
         func add(_ nodes: [FolderNode], depth: Int) {
             for node in nodes {
                 rows.append(Row(
@@ -104,7 +135,7 @@ final class OrganiseFolders {
                 if !collapsed.contains(node.path) { add(node.children, depth: depth + 1) }
             }
         }
-        add(FolderTreeBuilder.build(from: all.map { (path: $0.0, count: $0.1) }), depth: 1)
+        add(root.children, depth: 1)
         return rows
     }
 
@@ -119,10 +150,6 @@ final class OrganiseFolders {
         files.subtract(listed)
         // What another folder's list held, in the order it came.
         return listed + Self.once(ids.filter(files.contains))
-    }
-
-    func draggedCount(from item: MediaItem) -> Int {
-        selection.contains(item.id) ? selection.count : 1
     }
 
     private static func once(_ ids: [UUID]) -> [UUID] {
@@ -178,12 +205,7 @@ final class OrganiseFolders {
         status = .notice("Moving \(path) to \(place)…")
         do {
             let moved = try await service.moveFolder(path, into: parent, sourceID: sourceID)
-            // The same folders under their new path, so the tree is right
-            // without walking the disk again.
-            openFolder = Self.renamed(openFolder, from: path, to: moved.path)
-            onDisk = Set(onDisk.map { Self.renamed($0, from: path, to: moved.path) })
-            onDisk.insert(moved.path)
-            collapsed = Set(collapsed.map { Self.renamed($0, from: path, to: moved.path) })
+            follow(path, to: moved.path)
             collapsed.remove(parent)
             status = .notice(
                 "Moved \(path) to \(place), with \(moved.items) library file\(moved.items == 1 ? "" : "s")")
@@ -191,6 +213,43 @@ final class OrganiseFolders {
             status = .error("Could not move \(path): \(error)")
         }
         await reload(readingDisk: false)
+    }
+
+    /// Give a folder another name where it is.
+    func renameFolder(_ path: String, to name: String) async {
+        guard let sourceID, !path.isEmpty, !isMoving else { return }
+        isMovingFolder = true
+        defer { isMovingFolder = false }
+        do {
+            let now = try await service.renameFolder(path, to: name, sourceID: sourceID)
+            follow(path, to: now.path)
+            status = .notice("Renamed \(path) to \(MediaPath.fileName(of: now.path))")
+        } catch {
+            status = .error("Could not rename \(path): \(error)")
+        }
+        await reload(readingDisk: false)
+    }
+
+    /// Give a file another name in its folder. It keeps its extension.
+    func renameFile(_ item: MediaItem, to name: String) async {
+        guard !isMoving else { return }
+        isMovingFolder = true
+        defer { isMovingFolder = false }
+        do {
+            let path = try await service.renameFile(item.id, to: name)
+            status = .notice("Renamed \(item.fileName) to \(MediaPath.fileName(of: path))")
+        } catch {
+            status = .error("Could not rename \(item.fileName): \(error)")
+        }
+        await reload(readingDisk: false)
+    }
+
+    /// The same folders under their new path, so the tree is right
+    /// without walking the disk again.
+    private func follow(_ old: String, to new: String) {
+        openFolder = Self.renamed(openFolder, from: old, to: new)
+        onDisk = Set(onDisk.map { Self.renamed($0, from: old, to: new) }).union([new])
+        collapsed = Set(collapsed.map { Self.renamed($0, from: old, to: new) })
     }
 
     private static func renamed(_ path: String, from old: String, to new: String) -> String {

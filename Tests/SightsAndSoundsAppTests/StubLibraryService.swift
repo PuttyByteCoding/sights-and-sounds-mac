@@ -273,6 +273,12 @@ final class StubLibraryService: LibraryService, @unchecked Sendable {
     func moveFolder(_ path: String, into parent: String, sourceID: UUID) async throws -> MovedFolder {
         try await run { try await base.moveFolder(path, into: parent, sourceID: sourceID) }
     }
+    func renameFolder(_ path: String, to name: String, sourceID: UUID) async throws -> MovedFolder {
+        try await run { try await base.renameFolder(path, to: name, sourceID: sourceID) }
+    }
+    func renameFile(_ itemID: UUID, to name: String) async throws -> String {
+        try await run { try await base.renameFile(itemID, to: name) }
+    }
     func moveItems(
         _ itemIDs: [UUID], toFolder path: String, sourceID: UUID, sessionID: UUID
     ) async throws -> FolderMoveOutcome {

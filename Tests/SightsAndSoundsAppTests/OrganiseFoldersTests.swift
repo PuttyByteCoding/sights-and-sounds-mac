@@ -63,7 +63,6 @@ import Testing
         f.folders.selection = [items[2].id, items[0].id]
         #expect(f.folders.dropped([items[0].id]) == [items[0].id, items[2].id])
         #expect(f.folders.dropped([items[1].id]) == [items[1].id])
-        #expect(f.folders.draggedCount(from: items[0]) == 2 && f.folders.draggedCount(from: items[1]) == 1)
     }
 
     @Test func aDropMovesTheFilesAndTheListFollows() async throws {
