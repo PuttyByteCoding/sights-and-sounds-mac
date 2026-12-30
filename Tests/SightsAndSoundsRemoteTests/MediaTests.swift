@@ -384,7 +384,7 @@ import SightsAndSoundsKit
 
     /// What all of the above is for: a player on this Mac opens the
     /// relay's address, plays, and seeks, with the file on the host.
-    @Test(.writesVideo, .timeLimit(.minutes(2)))
+    @Test(.timeLimit(.minutes(2)))
     func aPlayerPlaysAndSeeksThroughTheRelay() async throws {
         let rig = try await RemoteRig()
         defer { rig.tearDown() }
