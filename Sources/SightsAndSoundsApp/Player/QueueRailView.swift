@@ -10,7 +10,7 @@ import SightsAndSoundsKit
 struct QueueRailView: View {
     @Environment(PlayerModel.self) private var model
 
-    static let width: CGFloat = 200
+    let width: CGFloat
 
     private var counts: [UUID: Int] { model.queue.tagCounts }
 
@@ -66,12 +66,9 @@ struct QueueRailView: View {
                 .padding(.bottom, 14)
             }
         }
-        .frame(width: Self.width)
+        .frame(width: width)
         .frame(maxHeight: .infinity, alignment: .top)
         .background(Theme.Surface.sidebar)
-        .overlay(alignment: .trailing) {
-            Rectangle().fill(Theme.Border.standard).frame(width: 1)
-        }
     }
 
     private func row(_ tag: Tag, hue: Color) -> some View {

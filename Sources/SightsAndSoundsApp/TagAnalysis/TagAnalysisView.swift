@@ -75,7 +75,7 @@ struct TagAnalysisView: View {
                                     // dragged wide enough to hide the first column.
                                     .frame(minWidth: columns.minimumTableWidth)
                                 DecidePane(model: model, onMakeRule: makeRule)
-                                    .frame(minWidth: 300, idealWidth: 340, maxWidth: 440)
+                                    .frame(minWidth: 300, idealWidth: 340, maxWidth: 900)
                             }
                         case .rules:
                             RulesTabView(model: rules)

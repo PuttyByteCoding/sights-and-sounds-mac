@@ -47,9 +47,9 @@ struct NewLibraryView: View {
     @State private var verification: CreationVerification?
 
     var body: some View {
-        HStack(spacing: 0) {
+        SidePanelSplit(.newLibrarySteps, side: .leading) {
             stepRail
-            Rectangle().fill(Theme.Border.standard).frame(width: 1)
+        } rest: {
             VStack(spacing: 0) {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 14) {
@@ -112,7 +112,6 @@ struct NewLibraryView: View {
                 Rectangle().fill(Theme.Border.standard).frame(height: 1)
             }
         }
-        .frame(width: 250)
         .background(Theme.Surface.sidebar)
     }
 
