@@ -149,6 +149,9 @@ final class BrowseModel {
     /// (typing "SBD" should find "Soundboard").
     private(set) var tagAliases: [UUID: [String]] = [:]
     private(set) var vocabulary: [CategoryTags] = []
+    /// Every tag, folded for searching. Made when the vocabulary arrives,
+    /// as folding thousands of names is too slow to do for each key.
+    private(set) var tagSearchIndex: [TagSearchEntry] = []
     private(set) var sources: [Source] = []
     /// Every sidebar count — per tag, per source, per empty category, per
     /// status flag — under the listing baseline (kinds, enabled sources,
@@ -481,6 +484,8 @@ final class BrowseModel {
         if current(.vocabulary), let vocabulary = loaded.vocabulary, let aliases = loaded.aliases {
             self.vocabulary = vocabulary
             self.tagAliases = aliases
+            self.tagSearchIndex = TagSearchEntry.index(
+                vocabulary: vocabulary.map { ($0.category, $0.tags) }, aliases: aliases)
         }
         if current(.counts), let counts = loaded.counts, let trees = loaded.trees {
             self.counts = counts
