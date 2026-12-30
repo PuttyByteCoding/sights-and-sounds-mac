@@ -95,6 +95,9 @@ public struct AppSettings: Codable, Sendable, Equatable {
     /// app gives each. One that was never dragged is not here.
     public var panelWidths: [String: Double]
 
+    /// What the command palette remembers between launches.
+    public var palette: PaletteMemory
+
     /// The Tag Analysis table's four fixed column widths, dragged to
     /// taste and kept between launches. The Value column takes the rest.
     public var tagAnalysisColumns: TagAnalysisColumnWidths
@@ -164,6 +167,7 @@ public struct AppSettings: Codable, Sendable, Equatable {
         videoAnchor: VideoAnchor = .topLeft,
         tagAnalysisRailWidth: Double = 240,
         panelWidths: [String: Double] = [:],
+        palette: PaletteMemory = PaletteMemory(),
         tagAnalysisColumns: TagAnalysisColumnWidths = TagAnalysisColumnWidths(),
         ocrSampleIntervalSeconds: Double = 5,
         ocrBudgetSecondsPerRun: Double = 600,
@@ -198,6 +202,7 @@ public struct AppSettings: Codable, Sendable, Equatable {
         self.videoAnchor = videoAnchor
         self.tagAnalysisRailWidth = tagAnalysisRailWidth
         self.panelWidths = panelWidths
+        self.palette = palette
         self.tagAnalysisColumns = tagAnalysisColumns
         self.ocrSampleIntervalSeconds = ocrSampleIntervalSeconds
         self.ocrBudgetSecondsPerRun = ocrBudgetSecondsPerRun
@@ -272,6 +277,7 @@ public struct AppSettings: Codable, Sendable, Equatable {
             widths[name] = first?.lenient(Double.self, forKey: key)
         }
         panelWidths = widths.filter { $0.value.isFinite && $0.value > 0 }
+        palette = container.lenient(PaletteMemory.self, forKey: .palette) ?? defaults.palette
         tagAnalysisColumns = container.lenient(
             TagAnalysisColumnWidths.self, forKey: .tagAnalysisColumns) ?? defaults.tagAnalysisColumns
         ocrSampleIntervalSeconds = container.lenient(

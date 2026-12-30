@@ -9,25 +9,12 @@ struct SettingsView: View {
     var body: some View {
         // App-wide panes first, then per-library — and every pane opens
         // with a ScopeHeader saying which it is (#66).
-        TabView {
-            GeneralSettingsPane()
-                .tabItem { Label("General", systemImage: "gearshape") }
-            ImportSettingsPane()
-                .tabItem { Label("Import", systemImage: "square.and.arrow.down") }
-            PlaybackSettingsPane()
-                .tabItem { Label("Playback", systemImage: "play.circle") }
-            JobsSettingsPane()
-                .tabItem { Label("Jobs", systemImage: "gearshape.2") }
-            RepairSettingsPane()
-                .tabItem { Label("Repair", systemImage: "bandage") }
-            RemoteAccessSettingsPane()
-                .tabItem { Label("Remote Access", systemImage: "lock.laptopcomputer") }
-            VocabularySettingsPane()
-                .tabItem { Label("Tag Category Configuration", systemImage: "tag") }
-            SearchSettingsPane()
-                .tabItem { Label("Search String", systemImage: "magnifyingglass") }
-            LibraryImportSettingsPane()
-                .tabItem { Label("Library Import", systemImage: "square.and.arrow.down.on.square") }
+        TabView(selection: Bindable(PaneRequests.shared).settingsTab) {
+            ForEach(SettingsTab.allCases, id: \.self) { tab in
+                pane(tab)
+                    .tabItem { Label(tab.title, systemImage: tab.symbol) }
+                    .tag(tab)
+            }
         }
         // A minimum, not a fixed width — the Settings window resizes
         // like any other (#73). The infinity maximums matter: the
@@ -41,6 +28,20 @@ struct SettingsView: View {
             minHeight: 420, idealHeight: 720, maxHeight: .infinity)
         .padding(.bottom, 8)
         .background(SettingsWindowConfigurator())
+    }
+
+    @ViewBuilder private func pane(_ tab: SettingsTab) -> some View {
+        switch tab {
+        case .general: GeneralSettingsPane()
+        case .importing: ImportSettingsPane()
+        case .playback: PlaybackSettingsPane()
+        case .jobs: JobsSettingsPane()
+        case .repair: RepairSettingsPane()
+        case .remoteAccess: RemoteAccessSettingsPane()
+        case .categories: VocabularySettingsPane()
+        case .searchString: SearchSettingsPane()
+        case .libraryImport: LibraryImportSettingsPane()
+        }
     }
 }
 

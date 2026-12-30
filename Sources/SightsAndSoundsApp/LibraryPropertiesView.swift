@@ -27,7 +27,7 @@ struct LibraryPropertiesView: View {
     /// A failure shares the strip with a success, but never its colour:
     /// "Backup failed" in the success amber was read as a success.
     @State private var statusIsError = false
-    @State private var tab: Tab = .info
+    private var tab: Tab { PaneRequests.shared.propertiesTabs[libraryID] ?? .info }
     @State private var separators = "-._"
     @State private var newSeparator = ""
     @State private var newVideoExtension = ""
@@ -50,7 +50,8 @@ struct LibraryPropertiesView: View {
                 VStack(spacing: 0) {
                     HStack(spacing: 12) {
                         ThemeSegmentedControl(
-                            selection: $tab,
+                            selection: Binding(
+                                get: { tab }, set: { PaneRequests.shared.propertiesTabs[libraryID] = $0 }),
                             options: Tab.allCases.map { ($0, $0.title) },
                             emphasis: .neutral)
                         Spacer()
