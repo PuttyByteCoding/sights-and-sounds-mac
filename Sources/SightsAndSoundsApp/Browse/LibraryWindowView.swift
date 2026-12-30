@@ -57,6 +57,8 @@ struct BrowseView: View {
     @Environment(\.openWindow) private var openWindow
     @State private var showViewOptions = false
     @State private var showPalette = false
+    /// Chosen in the palette, and to run once it has gone.
+    @State private var afterPalette: (() -> Void)?
     @State private var windowWidth: CGFloat = 0
 
     /// The sidebar's expansion stops where the video's 150 pt floor
@@ -78,6 +80,11 @@ struct BrowseView: View {
             return
         }
         openWindow(id: "aux", value: model.auxRequest(kind))
+    }
+
+    private func runAfterPalette() {
+        afterPalette?()
+        afterPalette = nil
     }
 
     /// "Video" when one kind is selected, "2 media types" when several —
@@ -196,29 +203,10 @@ struct BrowseView: View {
                             Destination.tagAnalysis.label
                         }
                         Button("Back Up Now", systemImage: "externaldrive.badge.timemachine") {
-                            // Off the main actor: a full backup of a large
-                            // library used to beachball the window.
-                            Task {
-                                do {
-                                    // Made by the library, on the Mac that
-                                    // holds it: there the file is shown, and
-                                    // from another Mac it is named.
-                                    let backup = try await model.service.backUp()
-                                    model.errorMessage = nil
-                                    if let host = model.remoteHostName {
-                                        model.showSearchNotice("Backed up on \(host): \(backup.lastPathComponent)")
-                                    } else {
-                                        NSWorkspace.shared.activateFileViewerSelecting([backup])
-                                    }
-                                } catch {
-                                    model.errorMessage = "Backup failed: \(error)"
-                                }
-                            }
+                            model.backUpNow()
                         }
                         Button("Write Tags to Filtered Items", systemImage: "square.and.pencil") {
-                            model.writeTags(
-                                itemIDs: model.visibleItems.map(\.id),
-                                scope: "filtered (\(model.visibleItems.count) files)")
+                            model.writeTagsToFilteredItems()
                         }
                         .disabled(model.visibleItems.isEmpty)
                         PurgeButton()
@@ -229,15 +217,22 @@ struct BrowseView: View {
                 }
             }
         }
-        // ⌃K over the library window: one field reaching windows,
-        // filters, tagging, operations and views. The key and the item
-        // live in View ▸ Command Palette…, which reads this binding from
+        // ⇧⌘P over the library window: one field reaching everything.
+        // The key and the item live in View ▸ Command Palette…, which reads this binding from
         // the focused window — a menu item is findable, a bare shortcut
         // is not.
         .focusedSceneValue(\.commandPalette, $showPalette)
+        // The key it had first still opens it.
+        .background {
+            Button("Command Palette") { showPalette = true }
+                .keyboardShortcut("k", modifiers: .control)
+                .opacity(0)
+                .accessibilityHidden(true)
+        }
         .focusedSceneValue(\.viewOptions, model.playerRequest == nil ? $showViewOptions : nil)
-        .sheet(isPresented: $showPalette) {
-            CommandPalette().environment(model)
+        .sheet(isPresented: $showPalette, onDismiss: runAfterPalette) {
+            CommandPalette(showViewOptions: { showViewOptions = true }, afterClosing: { afterPalette = $0 })
+                .environment(model)
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             GridFooter(status: model.thumbnailQueue)
@@ -274,7 +269,7 @@ private struct GridFooter: View {
     /// The grid's single keys, where they can be read without opening
     /// anything. Space is Quick Look, as everywhere else on the Mac; Return
     /// plays.
-    static let keyLegend = "V views · X select · Space preview · ⏎ play · ⌃K commands"
+    static let keyLegend = "V views · X select · Space preview · ⏎ play · ⇧⌘P commands"
 
     var body: some View {
         HStack(spacing: 10) {
@@ -297,7 +292,7 @@ private struct GridFooter: View {
                 Text(Self.keyLegend)
                     .font(Theme.mono(10.5))
                     .lineLimit(1)
-                    .help("V cycles the saved views · X selects the focused tile · Space previews it in Quick Look · Return plays it · ⌘A selects everything shown · ⌃K opens the command palette")
+                    .help("V cycles the saved views · X selects the focused tile · Space previews it in Quick Look · Return plays it · ⌘A selects everything shown · ⇧⌘P opens the command palette")
             }
             Spacer(minLength: 12)
             sizeSlider

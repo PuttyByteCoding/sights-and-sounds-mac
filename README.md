@@ -275,12 +275,13 @@ follow. Full context, locked decisions and the 11-phase plan live in
     flagged on the card, not silently never matched), and Jobs gains the
     rest of the OCR defaults. Category Order is specified only — it stays
     parked until tagging is called finished.
-  - Spec 16, Command palette: ⌃K over the library window — one field over
-    windows, filters, tagging, operations and saved views, using each
-    command's existing name. Category-derived commands are generated from
-    the vocabulary, so a new category gets its filter and tagging
-    commands for free; unavailable commands stay listed with their
-    requirement; and an empty field shows what was last used.
+  - Spec 16, Command palette: ⇧⌘P (or ⌃K) over the library window — one
+    field over windows, tags, filters, the selection, the player, library
+    properties and settings, using each command's existing name. It opens
+    on the last five commands chosen, kept between launches; typing
+    replaces them with what it finds. ⌘E adds words of your own to the lit
+    row. Commands for tags and categories come from the vocabulary, and
+    unavailable ones stay listed with their requirement.
   - Spec 11, New library: four steps — Name · Vocabulary · Review · Source
     — where the review step edits the whole plan (behaviour, display
     style, formatting, write-back, tags, tag fields) instead of a name and

@@ -70,15 +70,52 @@ struct SearchMenuCommands: View {
     @FocusedValue(\.browseModel) private var browse
 
     var body: some View {
-        Group {
-            Button("Copy Search String") { copyString() }
-                .keyboardShortcut("c", modifiers: [.command, .shift])
-            Button("Search Firefox Bookmarks") { searchBookmarks() }
-                .keyboardShortcut("b", modifiers: [.command, .shift])
-            Button("Search the Web in Firefox") { searchWeb() }
-                .keyboardShortcut("f", modifiers: [.command, .shift])
+        ForEach(SearchCommand.allCases, id: \.self) { command in
+            Button(command.title) {
+                SearchActions(app: model, browse: browse, subject: subject) { openWindow(id: "aux", value: $0) }
+                    .run(command)
+            }
+            .keyboardShortcut(command.key, modifiers: [.command, .shift])
         }
         .disabled(subject == nil)
+    }
+}
+
+/// What the Search menu holds, and the palette with it.
+enum SearchCommand: CaseIterable {
+    case copyString, bookmarks, web
+
+    var title: String {
+        switch self {
+        case .copyString: "Copy Search String"
+        case .bookmarks: "Search Firefox Bookmarks"
+        case .web: "Search the Web in Firefox"
+        }
+    }
+
+    var key: KeyEquivalent {
+        switch self {
+        case .copyString: "c"
+        case .bookmarks: "b"
+        case .web: "f"
+        }
+    }
+}
+
+/// A search command at work on one item.
+@MainActor
+struct SearchActions {
+    let app: AppModel
+    let browse: BrowseModel?
+    let subject: SearchSubjectRef?
+    let openWindow: (AuxWindowRequest) -> Void
+
+    func run(_ command: SearchCommand) {
+        switch command {
+        case .copyString: copyString()
+        case .bookmarks: searchBookmarks()
+        case .web: searchWeb()
+        }
     }
 
     /// The string for the subject, or the reason there is none — shown
@@ -94,7 +131,7 @@ struct SearchMenuCommands: View {
         // library's: that library may be one another Mac holds, which
         // the app has no database for.
         let service: (any LibraryService)? = browse.flatMap { $0.libraryID == subject.libraryID ? $0.service : nil }
-            ?? (try? model.library(for: subject.libraryID)).map { LocalLibraryService(library: $0) }
+            ?? (try? app.library(for: subject.libraryID)).map { LocalLibraryService(library: $0) }
         guard let service else { return .problem("Nothing to search for.") }
         do {
             let context = try await service.searchContext(itemID: subject.itemID)
@@ -149,9 +186,7 @@ struct SearchMenuCommands: View {
 
     private func searchBookmarks() {
         guard let subject else { return }
-        openWindow(
-            id: "aux",
-            value: AuxWindowRequest(
-                libraryID: subject.libraryID, kind: .bookmarkSearch, itemIDs: [subject.itemID]))
+        openWindow(AuxWindowRequest(
+            libraryID: subject.libraryID, kind: .bookmarkSearch, itemIDs: [subject.itemID]))
     }
 }

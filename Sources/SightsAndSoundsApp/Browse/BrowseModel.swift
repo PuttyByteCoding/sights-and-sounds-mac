@@ -86,6 +86,10 @@ final class BrowseModel {
     /// whatever the grid has selected. Installed by the player.
     var playingItemID: UUID?
 
+    /// The player up in this window, for the command palette. Installed
+    /// by the player, and gone with it.
+    @ObservationIgnored weak var player: PlayerModel?
+
     /// The Search menu's subject: the playing item, else a single
     /// selection, else nothing — and the menu is disabled.
     var searchSubject: SearchSubjectRef? {
@@ -1055,19 +1059,6 @@ final class BrowseModel {
                         categoryName: entry.category.name, colorIndex: entry.category.colorIndex)
                 }
         }
-    }
-
-    // MARK: - Command palette
-
-    /// The commands last run here, most recent first. Empty means the
-    /// palette lists everything; a palette that rewards the SECOND use
-    /// of a command is the point of remembering.
-    private(set) var paletteRecents: [String] = []
-
-    func rememberPaletteCommand(_ id: String) {
-        paletteRecents.removeAll { $0 == id }
-        paletteRecents.insert(id, at: 0)
-        if paletteRecents.count > 8 { paletteRecents.removeLast() }
     }
 
     /// How a filter term reads on a chip: the group it came from, and

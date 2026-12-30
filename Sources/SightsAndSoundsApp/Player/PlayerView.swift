@@ -113,6 +113,7 @@ struct PlayerView: View {
                     browse.map { .listing(filter: $0.filter, kinds: $0.kinds, ordering: $0.ordering) }
                 }
                 made.itemShown = { [weak browse] in browse?.playingItemID = $0 }
+                browse.player = made
                 model = made
                 focused = true
             } catch {
@@ -126,7 +127,10 @@ struct PlayerView: View {
             browse.pendingAnalysisOpen = false
             openTagAnalysis(for: model)
         }
-        .onDisappear { model?.shutdown() }
+        .onDisappear {
+            model?.shutdown()
+            if browse.player === model { browse.player = nil }
+        }
     }
 
     /// One companion per player session: the request is keyed on the

@@ -747,7 +747,7 @@ struct BrowseModelFocusKey: FocusedValueKey {
 }
 
 /// The focused library window's "show the command palette" switch, so
-/// View ▸ Command Palette… (⌃K) is a menu item anyone can find rather
+/// View ▸ Command Palette… (⇧⌘P) is a menu item anyone can find rather
 /// than a shortcut you had to be told about.
 struct CommandPaletteFocusKey: FocusedValueKey {
     typealias Value = Binding<Bool>
@@ -930,12 +930,11 @@ struct ViewMenuCommands: View {
     @FocusedBinding(\.commandPalette) private var commandPalette
 
     var body: some View {
-        // ⌃K over the library window: one field reaching windows,
-        // filters, tagging, operations and views. A menu shortcut is read
-        // before any view's key handler, so it works from the grid, the
-        // player and a tag field alike.
+        // One field reaching everything. A menu shortcut is read before
+        // any view's key handler, so it works from the grid, the player
+        // and a tag field alike.
         Button("Command Palette…", systemImage: "magnifyingglass") { commandPalette = true }
-            .keyboardShortcut("k", modifiers: .control)
+            .keyboardShortcut("p", modifiers: [.command, .shift])
             .disabled(commandPalette == nil)
         Divider()
         // ⌘= is the zoom-in key (the same physical key as +, unshifted —

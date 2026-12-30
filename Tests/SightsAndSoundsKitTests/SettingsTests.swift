@@ -424,6 +424,42 @@ import Testing
     }
 }
 
+/// What the command palette remembers between launches.
+@Suite struct PaletteMemoryTests {
+    @Test func whatWasChosenAndAddedIsKept() throws {
+        var settings = AppSettings()
+        settings.palette.remember(["a"])
+        settings.palette.remember(["b", "c"])
+        settings.palette.setKeywords(" label , , Sticker,label", for: "a")
+        let kept = try JSONDecoder().decode(AppSettings.self, from: JSONEncoder().encode(settings))
+        #expect(kept.palette.recents == [["b", "c"], ["a"]])
+        #expect(kept.palette.keywords == ["a": ["label", "Sticker"]])
+    }
+
+    @Test func choosingAgainMovesToTheFrontAndTheListHasAnEnd() {
+        var memory = PaletteMemory()
+        for number in 0..<100 { memory.remember(["\(number)"]) }
+        memory.remember(["98"])
+        #expect(memory.recents.count == PaletteMemory.recentsKept)
+        #expect(memory.recents.prefix(3) == [["98"], ["99"], ["97"]])
+    }
+
+    @Test func noWordsTakeTheEntryAway() {
+        var memory = PaletteMemory(keywords: ["a": ["label"]])
+        memory.setKeywords(" , ", for: "a")
+        #expect(memory.keywords.isEmpty)
+    }
+
+    /// One damaged part leaves the other, and the rest of the settings.
+    @Test func aDamagedFileLosesOnlyThatPart() throws {
+        let damaged = try JSONDecoder().decode(AppSettings.self, from: Data(
+            #"{"loopVideos": false, "palette": {"recents": 3, "keywords": {"a": ["label"]}}}"#.utf8))
+        #expect(damaged.palette == PaletteMemory(keywords: ["a": ["label"]]))
+        #expect(!damaged.loopVideos)
+        #expect(try JSONDecoder().decode(AppSettings.self, from: Data("{}".utf8)).palette == PaletteMemory())
+    }
+}
+
 /// The Tag Analysis rail's width — dragged wider to make the preview
 /// bigger, and kept between launches like the player's rail.
 @Suite struct TagAnalysisRailWidthTests {
