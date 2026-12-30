@@ -345,7 +345,39 @@ final class BrowseModel {
     private func libraryChanged(_ change: LibraryChange) {
         for domain in change.domains { changeCounts[domain, default: 0] &+= 1 }
         guard lastRefreshBegan < change.lastCommitAt else { return }
-        refresh(BrowseRefresh.parts(for: change.domains))
+        changedParts.formUnion(BrowseRefresh.parts(for: change.domains))
+        guard changedReload.task == nil else { return }
+        changedReload.task = Task { [weak self] in
+            var inARow = 0
+            while !Task.isCancelled, let loading = self?.reloadChangedParts() {
+                inARow += 1
+                let began = ContinuousClock.now
+                await loading.value
+                let rest = ReloadPace.rest(after: inARow, took: ContinuousClock.now - began)
+                if rest > .zero { try? await Task.sleep(for: rest) }
+            }
+        }
+    }
+
+    /// What has changed since the reload now running began. One runs at a
+    /// time and the changes meanwhile share the next: an import writes a
+    /// file at a time, and a reload for each, begun without waiting for
+    /// the last, had them running over each other on every core.
+    private var changedParts: BrowseRefresh = []
+    private let changedReload = ChangeWatch()
+
+    /// Nil when nothing is left to reload, which ends the run.
+    private func reloadChangedParts() -> Task<Void, Never>? {
+        guard !changedParts.isEmpty else {
+            changedReload.task = nil
+            return nil
+        }
+        let parts = changedParts
+        changedParts = []
+        let loading = refresh(parts)
+        // An answer that never comes, from a Mac or a drive that has
+        // gone, does not hold up the changes after it.
+        return Task { _ = await FirstAnswer.of(Task { await loading.value; return true }, within: .seconds(15)) }
     }
 
     /// Everything. For opening a window, and for callers that have not
@@ -356,15 +388,17 @@ final class BrowseModel {
     }
 
     /// Reload just these parts of what the window shows.
-    func refresh(_ parts: BrowseRefresh) {
-        guard !parts.isEmpty else { return }
+    /// The task is over when what it read is on screen.
+    @discardableResult
+    func refresh(_ parts: BrowseRefresh) -> Task<Void, Never> {
+        guard !parts.isEmpty else { return Task {} }
         var generations: [Int: Int] = [:]
         for bit in parts.bits {
             refreshGenerations[bit, default: 0] += 1
             generations[bit] = refreshGenerations[bit]
         }
         let service = service, kinds = kinds
-        Task.detached(priority: .userInitiated) { [weak self] in
+        return Task.detached(priority: .userInitiated) { [weak self] in
             // Each part loads on its own. They shared one `do`: a throw
             // in any of them (the saved filters, say)
             // skipped applying ALL of them, left the listing unloaded and
@@ -411,14 +445,15 @@ final class BrowseModel {
                 } catch { failures.append("item details: \(error)") }
             }
             let result = loaded, failed = failures
-            await MainActor.run { [weak self] in
-                guard let self else { return }
-                self.apply(result, parts: parts, generations: generations)
+            let following = await MainActor.run { [weak self] () -> [Task<Void, Never>] in
+                guard let self else { return [] }
                 if !failed.isEmpty {
                     self.errorMessage = "Part of the sidebar could not be loaded — "
                         + failed.joined(separator: "; ")
                 }
+                return self.apply(result, parts: parts, generations: generations)
             }
+            for task in following { await task.value }
         }
     }
 
@@ -434,7 +469,8 @@ final class BrowseModel {
         var snapshotRefs: [UUID: [SnapshotRef]]?
     }
 
-    private func apply(_ loaded: Loaded, parts: BrowseRefresh, generations: [Int: Int]) {
+    /// Returns the reads that follow from these.
+    private func apply(_ loaded: Loaded, parts: BrowseRefresh, generations: [Int: Int]) -> [Task<Void, Never>] {
         func current(_ part: BrowseRefresh) -> Bool {
             part.bits.allSatisfy { generations[$0] == refreshGenerations[$0] }
         }
@@ -458,8 +494,10 @@ final class BrowseModel {
             self.snapshotRefs = snapshots
         }
         // After the saved filters themselves, so new ones are counted.
-        if parts.contains(.savedFilterCounts) { refreshSavedFilterCounts() }
-        if parts.contains(.listing) { refreshItems() }
+        var following: [Task<Void, Never>] = []
+        if parts.contains(.savedFilterCounts) { following.append(refreshSavedFilterCounts()) }
+        if parts.contains(.listing) { following.append(refreshItems()) }
+        return following
     }
 
     /// The search field's live text — always in sync with keystrokes.
@@ -526,7 +564,8 @@ final class BrowseModel {
             missingCategories: itemMissingCategories[item.id] ?? [])
     }
 
-    func refreshItems() {
+    @discardableResult
+    func refreshItems() -> Task<Void, Never> {
         refreshGeneration += 1
         let generation = refreshGeneration
         let service = service
@@ -537,7 +576,7 @@ final class BrowseModel {
         let request = ListingRequest(
             filter: filter, kinds: kinds, ordering: ordering,
             includesTagData: grid.needsTagData, snapshotsPerItem: 10)
-        Task.detached(priority: .userInitiated) { [weak self] in
+        return Task.detached(priority: .userInitiated) { [weak self] in
             let outcome: Result<BrowseListingAnswer, Error>
             do {
                 outcome = .success(try await service.listing(request))
@@ -639,9 +678,10 @@ final class BrowseModel {
     /// One count query per saved filter, off the main actor — a handful
     /// of indexed counts, recomputed whenever the vocabulary refresh
     /// runs so tagging keeps the numbers honest.
-    func refreshSavedFilterCounts() {
+    @discardableResult
+    func refreshSavedFilterCounts() -> Task<Void, Never> {
         let service = service, kinds = kinds
-        Task {
+        return Task {
             let counts = await Task.detached(priority: .utility) {
                 try? await service.savedFilterCounts(kinds: kinds)
             }.value
@@ -1320,6 +1360,19 @@ struct BrowseRefresh: OptionSet, Sendable, Hashable {
             }
         }
         return parts
+    }
+}
+
+/// How long to leave between one reload of a window and the next.
+enum ReloadPace {
+    static let longestRest: Duration = .seconds(3)
+
+    /// Nothing for the first few: edits by hand come one or two at a time
+    /// and are answered at once. In a longer run a reload is followed by
+    /// three times as long without one, leaving the machine to whatever
+    /// is making the changes.
+    static func rest(after inARow: Int, took: Duration) -> Duration {
+        inARow <= 3 ? .zero : min(took * 3, longestRest)
     }
 }
 
