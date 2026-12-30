@@ -173,7 +173,7 @@ import Testing
         let url = FileManager.default.temporaryDirectory
             .appendingPathComponent("sas-signal-\(UUID().uuidString)", isDirectory: true)
             .appendingPathComponent("clip.mp4")
-        try await DemoMediaFactory.writeVideo(to: url, seconds: seconds)
+        try await SampleVideo.write(to: url, seconds: seconds)
         return url
     }
 
@@ -359,7 +359,7 @@ import Testing
         let root = FileManager.default.temporaryDirectory
             .appendingPathComponent("sas-signal-job-\(UUID().uuidString)", isDirectory: true)
         defer { try? FileManager.default.removeItem(at: root) }
-        try await DemoMediaFactory.writeVideo(to: root.appendingPathComponent("clip.mp4"), seconds: 2)
+        try await SampleVideo.write(to: root.appendingPathComponent("clip.mp4"), seconds: 2)
 
         let library = try LibraryDatabase.openInMemory()
         try library.ensureInfo(name: "Signal")

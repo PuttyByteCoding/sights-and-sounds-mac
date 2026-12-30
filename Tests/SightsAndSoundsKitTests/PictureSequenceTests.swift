@@ -283,7 +283,7 @@ import Testing
             .appendingPathComponent("sas-sequence-\(UUID().uuidString)", isDirectory: true)
             .appendingPathComponent("clip.mp4")
         defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
-        try await DemoMediaFactory.writeVideo(to: url, seconds: 5)
+        try await SampleVideo.write(to: url, seconds: 5)
         let findings = try await PictureSequenceStage().examine(SignalStageInput(url: url, kind: .video))
         #expect(findings.value("sampling.windowsUsed") == 1)
         #expect(findings.value("sampling.windowFrames")! >= 24)

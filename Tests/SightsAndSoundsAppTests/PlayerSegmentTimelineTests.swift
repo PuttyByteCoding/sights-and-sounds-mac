@@ -23,7 +23,7 @@ import Testing
         try library.ensureInfo(name: "Segments")
         let source = Source(name: "S", rootPath: root.path)
         try await library.writer.write { try source.insert($0) }
-        try await DemoMediaFactory.writeVideo(to: root.appendingPathComponent("show.mp4"), seconds: 6)
+        try await SampleVideo.write(to: root.appendingPathComponent("show.mp4"), seconds: 6)
         let parent = MediaItem(
             sourceID: source.id, kind: .video, relativePath: "show.mp4",
             durationSeconds: 6, needsReview: false)

@@ -13,7 +13,7 @@ import Testing
         let root = FileManager.default.temporaryDirectory
             .appendingPathComponent("sas-thumb-whole-\(UUID().uuidString)", isDirectory: true)
         defer { try? FileManager.default.removeItem(at: root) }
-        try await DemoMediaFactory.writeVideo(to: root.appendingPathComponent("a.mp4"), seconds: 2, variant: 1)
+        try await SampleVideo.write(to: root.appendingPathComponent("a.mp4"), seconds: 2, variant: 1)
         let library = try LibraryDatabase.openInMemory()
         try library.ensureInfo(name: "Thumbs")
         let source = Source(name: "S", rootPath: root.path)

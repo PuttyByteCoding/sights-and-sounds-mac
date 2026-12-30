@@ -13,8 +13,8 @@ import Testing
         let root = FileManager.default.temporaryDirectory
             .appendingPathComponent("sas-import-case-\(UUID().uuidString)", isDirectory: true)
         defer { try? FileManager.default.removeItem(at: root) }
-        try await DemoMediaFactory.writeVideo(to: root.appendingPathComponent("shows/a.mp4"), seconds: 1)
-        try await DemoMediaFactory.writeVideo(to: root.appendingPathComponent("shows/b.mp4"), seconds: 1)
+        try await SampleVideo.write(to: root.appendingPathComponent("shows/a.mp4"), seconds: 1)
+        try await SampleVideo.write(to: root.appendingPathComponent("shows/b.mp4"), seconds: 1)
         let library = try LibraryDatabase.openInMemory()
         try library.ensureInfo(name: "Case")
         let source = Source(name: "S", rootPath: root.path)

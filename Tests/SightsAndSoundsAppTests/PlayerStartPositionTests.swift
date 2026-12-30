@@ -22,7 +22,7 @@ import Testing
     private func insert(
         _ library: LibraryDatabase, _ source: Source, _ root: URL, _ path: String, variant: Int
     ) async throws -> MediaItem {
-        try await DemoMediaFactory.writeVideo(
+        try await SampleVideo.write(
             to: root.appendingPathComponent(path), seconds: 4, variant: variant)
         let item = MediaItem(
             sourceID: source.id, kind: .video, relativePath: path,
@@ -34,6 +34,17 @@ import Testing
     private func waitUntil(_ condition: @MainActor () -> Bool) async throws {
         for _ in 0..<400 where !condition() { try await Task.sleep(for: .milliseconds(25)) }
         #expect(condition())
+    }
+
+    /// No further in than it can have played since the switch. Against
+    /// the clock and not a fixed second: on a busy machine a pause of
+    /// 0.6 s has taken three, and the item was rightly three seconds in.
+    private func expectPlayedFromTheTop(
+        _ model: PlayerModel, since switched: Date, sourceLocation: SourceLocation = #_sourceLocation
+    ) {
+        let furthest = max(model.player.currentTime().seconds, model.currentSeconds)
+        let passed = Date().timeIntervalSince(switched)
+        #expect(furthest < passed + 0.5, sourceLocation: sourceLocation)
     }
 
     /// Polls without sleeping, so the check lands in the gap between the
@@ -83,11 +94,11 @@ import Testing
         try await waitUntil { model.item?.id == a.id && model.fileURL != nil }
         try await waitUntil { model.player.currentTime().seconds >= 0.3 }
         model.seek(to: 3)
+        let switched = Date()
         model.goNext()
         try await waitUntil { model.item?.id == b.id && model.fileURL != nil }
         try await Task.sleep(for: .milliseconds(800))
-        #expect(model.player.currentTime().seconds < 1.5)
-        #expect(model.currentSeconds < 1.5)
+        expectPlayedFromTheTop(model, since: switched)
     }
 
     @Test func theNextItemStartsAtZeroWhateverTheLastOneWasDoing() async throws {
@@ -107,14 +118,14 @@ import Testing
         try await waitUntil { model.player.currentTime().seconds >= 2.5 }
         model.pause()
 
+        let switched = Date()
         model.goNext()
         try await waitUntil { model.item?.id == b.id && model.fileURL != nil }
         // The playhead answers for B the moment B is the item: A's
         // three seconds must not linger on the display, nor feed the
         // next relative seek or progress write.
-        #expect(model.currentSeconds < 0.5)
+        #expect(model.currentSeconds < 0.5 + Date().timeIntervalSince(switched))
         try await Task.sleep(for: .milliseconds(600))
-        #expect(model.player.currentTime().seconds < 1.5)
-        #expect(model.currentSeconds < 1.5)
+        expectPlayedFromTheTop(model, since: switched)
     }
 }

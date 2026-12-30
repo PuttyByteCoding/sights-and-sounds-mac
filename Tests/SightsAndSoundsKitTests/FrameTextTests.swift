@@ -11,7 +11,7 @@ import Testing
             .appendingPathComponent("sas-frame-\(UUID().uuidString)", isDirectory: true)
         defer { try? FileManager.default.removeItem(at: root) }
         let url = root.appendingPathComponent("v.mp4")
-        try await DemoMediaFactory.writeVideo(to: url, seconds: 3, variant: 2, overlayText: "RIVERBEND 1995")
+        try await SampleVideo.write(to: url, seconds: 3, variant: 2, overlayText: "RIVERBEND 1995")
 
         let lines = try await OcrJob.readLines(fileURL: url, atSeconds: 1.0)
         #expect(lines.contains { $0.localizedCaseInsensitiveContains("RIVERBEND") })

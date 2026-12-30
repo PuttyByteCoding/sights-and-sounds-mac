@@ -114,7 +114,7 @@ import Testing
         let root = FileManager.default.temporaryDirectory
             .appendingPathComponent("sas-ocr-\(UUID().uuidString)", isDirectory: true)
         defer { try? FileManager.default.removeItem(at: root) }
-        try await DemoMediaFactory.writeVideo(
+        try await SampleVideo.write(
             to: root.appendingPathComponent("v.mp4"), seconds: 4, variant: 1,
             overlayText: "RIVERBEND 1995")
 
@@ -181,9 +181,9 @@ import Testing
         let root = FileManager.default.temporaryDirectory
             .appendingPathComponent("sas-join-\(UUID().uuidString)", isDirectory: true)
         defer { try? FileManager.default.removeItem(at: root) }
-        try await DemoMediaFactory.writeVideo(
+        try await SampleVideo.write(
             to: root.appendingPathComponent("show/d1t01.mp4"), seconds: 3, variant: 1)
-        try await DemoMediaFactory.writeVideo(
+        try await SampleVideo.write(
             to: root.appendingPathComponent("show/d1t02.mp4"), seconds: 3, variant: 2)
 
         let library = try LibraryDatabase.openInMemory()

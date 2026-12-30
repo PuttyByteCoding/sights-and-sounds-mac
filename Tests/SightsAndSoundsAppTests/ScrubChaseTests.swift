@@ -20,7 +20,7 @@ import Testing
         let root = FileManager.default.temporaryDirectory
             .appendingPathComponent("scrub-chase-\(UUID().uuidString)", isDirectory: true)
         defer { try? FileManager.default.removeItem(at: root) }
-        try await DemoMediaFactory.writeVideo(to: root.appendingPathComponent("a.mp4"), seconds: 8, variant: 0)
+        try await SampleVideo.write(to: root.appendingPathComponent("a.mp4"), seconds: 8, variant: 0)
         let library = try LibraryDatabase.openInMemory()
         try library.ensureInfo(name: "Scrub")
         let source = Source(name: "S", rootPath: root.path)

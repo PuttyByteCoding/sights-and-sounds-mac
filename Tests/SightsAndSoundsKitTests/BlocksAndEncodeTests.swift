@@ -117,7 +117,7 @@ import Testing
         init() async throws {
             root = FileManager.default.temporaryDirectory
                 .appendingPathComponent("sas-ffmpeg-\(UUID().uuidString)", isDirectory: true)
-            try await DemoMediaFactory.writeVideo(
+            try await SampleVideo.write(
                 to: root.appendingPathComponent("v.mp4"), seconds: 6, variant: 3)
             let lib = try LibraryDatabase.openInMemory()
             try lib.ensureInfo(name: "F")

@@ -49,8 +49,11 @@ import Testing
             request: PlayerRequest(
                 libraryID: libraryID, itemID: items[1].id, playlist: [items[1].id], name: "Other"),
             library: library, appDatabase: nil)
-        try await settle(other)
-        try await settle(history)
+        // Longer than any pause would be: the news goes through the
+        // library's write, its change stream and the queue's own rerun.
+        for _ in 0..<800 where history.playlist.first != items[1].id {
+            try await Task.sleep(for: .milliseconds(25))
+        }
 
         #expect(history.playlist.first == items[1].id)  // b, just loaded elsewhere, leads
         #expect(history.playlist.contains(items[0].id))
