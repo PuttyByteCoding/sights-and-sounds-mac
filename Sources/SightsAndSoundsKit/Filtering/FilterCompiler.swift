@@ -256,6 +256,11 @@ public enum FilterCompiler {
                 AND mediaItem.parentMediaItemID IS NULL AND \(enabledSource) \
                 GROUP BY mediaItem.contentHash HAVING COUNT(*) > 1))
                 """
+            case .hasTextFile:
+                """
+                (mediaItem.parentMediaItemID IS NULL AND EXISTS (SELECT 1 FROM textFileState \
+                WHERE textFileState.mediaItemID = mediaItem.id AND textFileState.hasTextFile))
+                """
             }
         }
 

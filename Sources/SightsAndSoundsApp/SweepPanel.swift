@@ -250,6 +250,7 @@ extension SweepKind {
         case .metadata: "Embedded Metadata"
         case .signal: "File Origin"
         case .thumbnails: "Thumbnails"
+        case .textFiles: "Text Files"
         }
     }
 
@@ -259,6 +260,7 @@ extension SweepKind {
         case .metadata: "The ffprobe pairs Tag Analysis mines."
         case .signal: "Where each file probably came from and what has been done to it, from its picture, sound and frame timing."
         case .thumbnails: "The grid's stills. A file with no frame to show is skipped until retried."
+        case .textFiles: "Which files have a .txt of the same name beside them, for the Has Text File filter. Verify looks at every folder again."
         }
     }
 }

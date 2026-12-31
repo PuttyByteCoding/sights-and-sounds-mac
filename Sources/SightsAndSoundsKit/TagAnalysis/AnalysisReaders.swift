@@ -125,6 +125,21 @@ enum SidecarFiles {
     /// is not show notes, and half a JSON document parses as nothing.
     static let maxBytes = 512 * 1024
 
+    static func isReadable(size: Int64) -> Bool { size > 0 && size <= maxBytes }
+
+    /// The names, lowercased and without their extension, that a folder's
+    /// text files answer to — the files `contents` would read.
+    static func textFileStems(in folder: URL, fileAccess: any FileAccess) throws -> Set<String> {
+        Set(try fileAccess.contentsOfDirectory(at: folder)
+            .filter { $0.pathExtension.lowercased() == "txt" }
+            .filter { isReadable(size: (try? fileAccess.fileSize(at: $0)) ?? 0) }
+            .map { stem(of: $0.lastPathComponent) })
+    }
+
+    static func stem(of fileName: String) -> String {
+        (fileName as NSString).deletingPathExtension.lowercased()
+    }
+
     static func contents(besideFile fileURL: URL?, extension ext: String) -> [(name: String, text: String)] {
         guard let fileURL else { return [] }
         let folder = fileURL.deletingLastPathComponent()
@@ -138,7 +153,7 @@ enum SidecarFiles {
             .sorted { $0.lastPathComponent < $1.lastPathComponent }
             .compactMap { url in
                 let size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
-                guard size <= maxBytes else { return nil }
+                guard isReadable(size: Int64(size)) else { return nil }
                 guard let data = try? Data(contentsOf: url) else { return nil }
                 // UTF-8 first; Latin-1 second because it cannot fail and
                 // old scene-release notes are full of it. Losing accents

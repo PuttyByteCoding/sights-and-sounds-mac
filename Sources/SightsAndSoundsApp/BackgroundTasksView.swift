@@ -932,6 +932,7 @@ enum JobNames {
         case ValidationJob.kind: "Validation"
         case StorageTestJob.kind: "Storage speed test"
         case MediaSignalJob.kind: "File origin"
+        case TextFileJob.kind: "Find text files"
         // Kinds the app no longer has, still in a library's history.
         case "duplicates.hashSweep", "duplicates.fingerprintSweep": "Duplicate check (removed)"
         case "fingerprints.capture": "Audio fingerprinting (removed)"
@@ -947,7 +948,7 @@ enum JobNames {
     /// operations.
     static func family(_ kind: String) -> Theme.JobFamily {
         switch kind.split(separator: ".").first.map(String.init) ?? "" {
-        case "import", "contentHash", "thumbnails", "mediaSignal", "tagAnalysis": .ingest
+        case "import", "contentHash", "thumbnails", "mediaSignal", "tagAnalysis", "textFiles": .ingest
         case "writeback": .writeback
         case "validation", "storage": .validation
         default: .operations

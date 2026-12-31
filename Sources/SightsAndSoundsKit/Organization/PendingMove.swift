@@ -93,10 +93,11 @@ extension LibraryDatabase {
             let caseOnly = move.fromPath.caseInsensitiveCompare(move.toPath) == .orderedSame
 
             if atNew && (!atOld || caseOnly) {
-                carrySidecars(
+                let tookText = carrySidecars(
                     of: move.mediaItemID, sourceID: move.sourceID, root: root,
                     from: move.fromPath, to: move.toPath, fileAccess: fileAccess)
                 _ = try writer.write { db in try Self.finish(move, db) }
+                if !tookText { recheckTextFile(of: move.mediaItemID, fileAccess: fileAccess) }
                 AppLog.shared.warning(
                     "moves", "finished an interrupted move: \(move.fromPath) → \(move.toPath)")
                 outcome.finished += 1

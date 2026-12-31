@@ -103,11 +103,13 @@ extension LibraryDatabase {
             throw error
         }
 
-        carrySidecars(
+        let tookText = carrySidecars(
             of: item.id, sourceID: source.id, root: root, from: fromPath, to: toPath, fileAccess: fileAccess)
         AppLog.shared.info("moves", "moved \(fromPath) → \(toPath)")
         // A plain move always logs; only a revert's finish returns nil.
-        return try writer.write { db in try Self.finish(intent, db)! }
+        let log = try writer.write { db in try Self.finish(intent, db)! }
+        if !tookText { recheckTextFile(of: item.id, fileAccess: fileAccess) }
+        return log
     }
 
     /// Undo a logged move: file back where it was, path restored, entry
@@ -146,11 +148,12 @@ extension LibraryDatabase {
             throw error
         }
 
-        carrySidecars(
+        let tookText = carrySidecars(
             of: item.id, sourceID: source.id, root: root, from: log.toPath, to: log.fromPath,
             fileAccess: fileAccess)
         AppLog.shared.info("moves", "reverted \(log.toPath) → \(log.fromPath)")
         _ = try writer.write { db in try Self.finish(intent, db) }
+        if !tookText { recheckTextFile(of: item.id, fileAccess: fileAccess) }
     }
 
     /// The move log. `limit` is a DISPLAY default — the rows themselves

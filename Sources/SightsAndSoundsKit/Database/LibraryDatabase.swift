@@ -1135,6 +1135,16 @@ public final class LibraryDatabase: Sendable {
             }
         }
 
+        // Which files have a text file of their own; no row, nobody has
+        // looked. See TextFileJob.
+        migrator.registerMigration("textFiles") { db in
+            try db.create(table: "textFileState") { t in
+                t.primaryKey("mediaItemID", .blob)
+                    .references("mediaItem", onDelete: .cascade)
+                t.column("hasTextFile", .boolean).notNull()
+            }
+        }
+
         return migrator
     }
 

@@ -17,7 +17,8 @@ import GRDB
 ///   - **Nothing destroyed**: files missing from disk are left alone —
 ///     reconciling deletions is validation's business (Phase 8). Sidecar
 ///     metadata files (JSON/text) are not consumed; the metadata pipeline
-///     reads them in its own phase.
+///     reads them in its own phase. Which files have a text file of
+///     their own is noted, for the filter.
 public struct ImportJob: Job {
     public static let kind = "import.scan"
     /// Someone is waiting on it in the Import window: it goes ahead of
@@ -167,6 +168,9 @@ public struct ImportJob: Job {
         // different file on a case-sensitive volume, not "already imported".
         var insertedFolded: Set<String> = []
         var caseTwins: [String] = []
+        // Each folder's text files, listed once; nil where the folder
+        // could not be read, which is then left to the sweep.
+        var textFileStems: [String: Set<String>?] = [:]
         let resolved = try payload.staging?.resolve(in: library)
         var vanished: Set<UUID> = []
         // For a later scan of a case-sensitive folder: a candidate whose
@@ -283,8 +287,19 @@ public struct ImportJob: Job {
                 contentCreatedAt: probe.contentCreatedAt,
                 ingestDate: Date(),
                 needsReview: true)  // auto-set on import; the user clears it
+            if textFileStems[item.folderPath] == nil {
+                let folder = candidate.url.deletingLastPathComponent()
+                textFileStems[item.folderPath] = .some(try? await Blocking.run { [fileAccess] in
+                    try SidecarFiles.textFileStems(in: folder, fileAccess: fileAccess)
+                })
+            }
+            let stems = textFileStems[item.folderPath] ?? nil
             try await library.writer.write { db in
                 try item.insert(db)
+                if let stems {
+                    try LibraryDatabase.recordTextFile(
+                        stems.contains(SidecarFiles.stem(of: item.fileName)), for: item, in: db)
+                }
                 // Back in: a removal remembered for this path is over.
                 try RemovedItem.forget(sourceID: source.id, relativePath: item.relativePath, in: db)
             }

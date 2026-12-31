@@ -24,6 +24,10 @@ public enum StatusFlag: String, Codable, Sendable, CaseIterable {
     /// Another file in the library has the same content hash. Offered
     /// only where the library uses MD5: see `BrowseCounts.offeredFlags`.
     case identicalFile
+    /// The file has a text file of its own beside it, for Tag Analysis to
+    /// read. Offered once somebody has looked: see
+    /// `BrowseCounts.offeredFlags`.
+    case hasTextFile
 }
 
 /// One term of the three-way filter.
