@@ -316,6 +316,9 @@ import Testing
         defer { f.tearDown() }
         let model = f.player([f.a])
         try await waitUntil("a, playable") { model.fileURL != nil }
+        // Looping, a wait long enough brings the playhead back to 0,
+        // where there is no stop to record.
+        if model.isLooping { model.toggleLoop() }
         model.seek(to: 2)
         try await waitUntil("the playhead moved") { model.currentSeconds > 0 }
         await WriteQueue.settleAll()

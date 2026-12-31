@@ -194,6 +194,9 @@ import Testing
         }
         #expect(try drop(Drop.of([writer(0), writer(1)]), on: "Live"))
         try await rig.waitFor { rig.folders.status == .notice("2 moved to Live") }
+        // The notice comes before the tree is read again, and nothing can
+        // be dropped until it has been.
+        try await rig.waitFor { !rig.folders.isMoving }
 
         func folder(_ path: String) throws -> (any NSPasteboardWriting)? {
             let item = try #require(tree.item(atRow: try rig.row(path)))
