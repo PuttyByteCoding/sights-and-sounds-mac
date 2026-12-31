@@ -34,6 +34,7 @@ public enum StagingFolder: String, Sendable, Codable {
 /// overwrites (collisions get a timestamp suffix), retries transient IO
 /// (6 attempts), updates the item's path triplet, and writes a
 /// `fileMoveLog` row that stays revertible until reverted.
+/// The file's own `.txt` and `.json` go with it; see `carrySidecars`.
 ///
 /// Staging (mark-for-deletion / playback-issue) ports the old
 /// `MarkAndMoveAsync` semantics:
@@ -102,6 +103,8 @@ extension LibraryDatabase {
             throw error
         }
 
+        carrySidecars(
+            of: item.id, sourceID: source.id, root: root, from: fromPath, to: toPath, fileAccess: fileAccess)
         AppLog.shared.info("moves", "moved \(fromPath) → \(toPath)")
         // A plain move always logs; only a revert's finish returns nil.
         return try writer.write { db in try Self.finish(intent, db)! }
@@ -143,6 +146,9 @@ extension LibraryDatabase {
             throw error
         }
 
+        carrySidecars(
+            of: item.id, sourceID: source.id, root: root, from: log.toPath, to: log.fromPath,
+            fileAccess: fileAccess)
         AppLog.shared.info("moves", "reverted \(log.toPath) → \(log.fromPath)")
         _ = try writer.write { db in try Self.finish(intent, db) }
     }

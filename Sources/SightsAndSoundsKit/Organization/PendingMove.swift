@@ -58,8 +58,9 @@ extension LibraryDatabase {
 
     /// Settle the moves the app was in the middle of when it last
     /// stopped. Where the file is decides which way each one goes. For a
-    /// move or a revert the disk is never touched, only the database
-    /// brought into line with it. A swap stopped halfway is the exception:
+    /// move or a revert the file is never touched, only the database
+    /// brought into line with it, and any sidecar it left behind sent
+    /// after it. A swap stopped halfway is the exception:
     /// its item has no file where the row says, so the archived original
     /// is moved back.
     @discardableResult
@@ -92,6 +93,9 @@ extension LibraryDatabase {
             let caseOnly = move.fromPath.caseInsensitiveCompare(move.toPath) == .orderedSame
 
             if atNew && (!atOld || caseOnly) {
+                carrySidecars(
+                    of: move.mediaItemID, sourceID: move.sourceID, root: root,
+                    from: move.fromPath, to: move.toPath, fileAccess: fileAccess)
                 _ = try writer.write { db in try Self.finish(move, db) }
                 AppLog.shared.warning(
                     "moves", "finished an interrupted move: \(move.fromPath) → \(move.toPath)")
