@@ -10,9 +10,8 @@
 #
 # Caveat: the compiler only reports a warning when it compiles the file.
 # On a warm .build an unchanged file says nothing, so a clean result is
-# conclusive for the files this build compiled. CI builds cold, or from a
-# cache that a passing run saved. For a conclusive local answer, run
-# `swift package clean` first.
+# conclusive for the files this build compiled. scripts/verify.sh has
+# every file compiled again, and is the conclusive answer.
 #
 # Portable to bash 3.2. Run from anywhere inside the repo.
 set -uo pipefail

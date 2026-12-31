@@ -1,11 +1,17 @@
 name: CI
 
+# Only what needs no Mac. The build, the tests and the app bundle are
+# checked on a developer's Mac by scripts/verify.sh, before a pull request
+# is marked ready: GitHub too often had no Mac free, and a check then
+# failed without anything having been tested.
+
 on:
   push:
-    # dev is where PRs land: two green PRs can still break it together,
-    # and only a run on the merged result shows that.
     branches: [main, dev]
   pull_request:
+
+permissions:
+  contents: read
 
 # A newer push to the same branch or PR makes the older run pointless.
 concurrency:
@@ -13,9 +19,10 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # The name is the one branch protection asks for.
   terminology:
     name: Terminology guard
-    runs-on: macos-15
+    runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
@@ -29,64 +36,3 @@ jobs:
         run: ./scripts/check-service-boundary.sh
       - name: Async reads check
         run: ./scripts/check-no-pooled-async-reads.sh
-
-  test:
-    name: Build & test
-    runs-on: macos-15
-    # A hung test must fail in minutes, not burn six hours of macOS
-    # runner time (learned 2026-08-25: parallel AVAssetWriter sessions
-    # deadlocked the small CI VM).
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v4
-      - name: Swift version
-        id: swift
-        run: |
-          swift --version
-          echo "version=$(swift --version 2>&1 | head -1 | shasum | cut -c1-12)" >> "$GITHUB_OUTPUT"
-      - name: Cache .build
-        uses: actions/cache@v4
-        with:
-          path: .build
-          # The toolchain is in the key: a new compiler means a cold
-          # build, which is also what makes the warnings check complete.
-          key: spm-${{ runner.os }}-${{ steps.swift.outputs.version }}-${{ hashFiles('Package.resolved') }}
-      # The encode, block-removal, writeback and fingerprint tests return
-      # early with "brew install …" when these are missing, so without
-      # them the jobs that rewrite files are never executed here.
-      - name: Media tools
-        run: brew install ffmpeg chromaprint
-      - name: Build, with zero warnings
-        run: ./scripts/check-build-warnings.sh
-      # What a merge waits for is not every test. The tests that write a
-      # real video are left out here (Tests/*/MergeGate.swift): this
-      # machine has no hardware encoder, the videos are encoded one at a
-      # time, and a hundred tests standing in that queue made the run as
-      # long as the queue and failed a test for its time limit. They run
-      # on a developer's Mac, where `swift test` runs everything.
-      #
-      # And one at a time. Run together, a few tests that do heavy sums
-      # in an unoptimised build (the Media Signal meters, mostly) hold all
-      # three of this machine's cores for half a minute, in which nothing
-      # else finishes and whichever test needs the machine to keep up
-      # fails: a different one each time. Alone, each test has the
-      # machine to itself.
-      - name: Test (the merge gate)
-        run: ./scripts/run-tests.sh --merge-gate
-
-  bundle:
-    name: App bundle
-    runs-on: macos-15
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v4
-      # The release configuration and the bundle script are otherwise
-      # only ever run by hand.
-      - name: Build the bundle
-        run: ./scripts/make-app-bundle.sh
-      - name: The bundle is whole
-        run: |
-          test -x dist/SightsAndSounds.app/Contents/MacOS/SightsAndSounds
-          test -f dist/SightsAndSounds.app/Contents/Info.plist
-          # Without the resource bundle the app runs in the system font.
-          ls -d dist/SightsAndSounds.app/Contents/Resources/*.bundle

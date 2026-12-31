@@ -10,7 +10,7 @@ import Testing
 /// The item is on a source that is not mounted. It cannot play, and it
 /// does not need to: the rail and the search panel answer for the item
 /// on screen whether or not its file is in reach. So nothing here writes
-/// a video, and all of it runs in the merge gate.
+/// a video.
 @Suite @MainActor struct PlayerRailAndSearchWritesTests {
     struct Fixture {
         let library: LibraryDatabase

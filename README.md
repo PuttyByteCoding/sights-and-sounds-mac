@@ -304,21 +304,23 @@ Requires Xcode 16+ (Swift 6). Open `Package.swift` in Xcode, or:
 ```sh
 swift build          # build kit + app shell
 swift test           # every test: filter semantics, SQL shape, schema integrity, jobs
-./scripts/run-tests.sh               # the same, by a name that says so
-./scripts/run-tests.sh --merge-gate  # only what a merge waits for (what CI runs)
+./scripts/verify.sh  # everything a merge waits for: build, guards, tests, app bundle
 swift run            # run the app (dev; keyboard focus handled)
 ./scripts/check-terminology.sh      # banned names from the old app
 ./scripts/check-no-private-data.sh  # no library data, archives or home paths tracked
 ```
 
-A merge waits for fewer tests than there are. The ones that write a real
-video are marked `.writesVideo` and left out on CI, where there is no
-hardware encoder and they queue for a minute and more; on a Mac they take
-a moment, and `swift test` runs them with everything else. See
-`Tests/*/MergeGate.swift`. CI also runs its tests one at a time: together,
-a few that do heavy sums starve the rest on its three cores.
+### Before a merge
 
-The build must be free of warnings; CI runs both guards beside the build and tests.
+GitHub runs only the guards (`scripts/check-*.sh`, but for the build), on
+Linux. **Nothing there builds or tests the app.** That is done on a Mac:
+
+1. Open the pull request as a draft.
+2. Run `./scripts/verify.sh` on the pushed commit: a build with zero
+   warnings, every guard, every test and the app bundle. It needs
+   `brew install ffmpeg chromaprint`.
+3. When it says `everything passed at <commit>`, put that line in the pull
+   request and mark it ready. A later push means running it again.
 
 For a double-clickable app with a dock presence:
 

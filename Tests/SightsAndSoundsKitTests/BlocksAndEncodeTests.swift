@@ -143,7 +143,7 @@ import Testing
         }
     }
 
-    @Test(.writesVideo) func encodeProducesANewItemOrGuidance() async throws {
+    @Test func encodeProducesANewItemOrGuidance() async throws {
         let f = try await FfmpegFixture()
         defer { f.tearDown() }
         let record = try await EncodeJob.enqueue(on: f.runner, itemID: f.item.id, preset: .h264)
@@ -170,7 +170,7 @@ import Testing
         #expect(history.first?.note?.contains("v.mp4") == true)
     }
 
-    @Test(.writesVideo) func blockRemovalCutsTheHiddenRange() async throws {
+    @Test func blockRemovalCutsTheHiddenRange() async throws {
         let f = try await FfmpegFixture()
         defer { f.tearDown() }
         _ = try f.library.addBlock(to: f.item.id, startSeconds: 2, endSeconds: 4)
@@ -200,7 +200,7 @@ import Testing
         #expect(try f.library.rewrites(of: f.item.id).isEmpty, "the original was not rewritten")
     }
 
-    @Test(.writesVideo) func blockRemovalWithoutBlocksRefuses() async throws {
+    @Test func blockRemovalWithoutBlocksRefuses() async throws {
         let f = try await FfmpegFixture()
         defer { f.tearDown() }
         let record = try await BlockRemovalJob.enqueue(on: f.runner, itemID: f.item.id)

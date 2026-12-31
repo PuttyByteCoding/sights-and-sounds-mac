@@ -1344,8 +1344,8 @@ import Testing
 
     /// The question the design carried forward: is a listing of a very
     /// large library, every item in one answer, usable over the wire?
-    /// This measures it. It is left out of the merge gate.
-    @Test(.measuresALargeLibrary, .timeLimit(.minutes(3)))
+    /// This measures it.
+    @Test(.timeLimit(.minutes(3)))
     func aListingOfFiftyThousandItemsIsMeasured() async throws {
         let rig = try await RemoteRig()
         defer { rig.tearDown() }
