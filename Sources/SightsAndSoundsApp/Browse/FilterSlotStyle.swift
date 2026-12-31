@@ -86,6 +86,7 @@ extension StatusFlag {
         case .analyzedStale: "Analyzed (older)"
         case .neverAnalyzed: "Never Analyzed"
         case .identicalFile: "Identical File"
+        case .hasTextFile: "Has Text File"
         }
     }
 }

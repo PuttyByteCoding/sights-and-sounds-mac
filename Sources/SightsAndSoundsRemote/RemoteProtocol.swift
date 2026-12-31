@@ -19,7 +19,8 @@ public enum RemoteProtocol {
     /// 4 · A run of hand moves is asked for a few files at a time.
     /// 5 · A folder is moved into another.
     /// 6 · Folders and files are renamed.
-    public static let version = 6
+    /// 7 · Files with a text file of their own are found and filtered.
+    public static let version = 7
 
     public enum Kind {
         public static let hello: UInt8 = 1

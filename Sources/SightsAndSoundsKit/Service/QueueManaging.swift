@@ -62,6 +62,8 @@ public enum SweepKind: String, Codable, CaseIterable, Sendable, Identifiable {
     /// Only in a library that uses MD5 (`LibraryInfo.usesMD5`).
     case contentHash
     case metadata, signal, thumbnails
+    /// Which files have a text file of their own.
+    case textFiles
 
     public var id: String { rawValue }
 
@@ -72,6 +74,7 @@ public enum SweepKind: String, Codable, CaseIterable, Sendable, Identifiable {
         case .metadata: [MetadataSweepJob.kind]
         case .signal: [MediaSignalJob.kind]
         case .thumbnails: [ThumbnailBatchJob.kind]
+        case .textFiles: [TextFileJob.kind]
         }
     }
 }
@@ -133,6 +136,7 @@ extension LocalLibraryService {
         if try library.usesMD5() { statuses[.contentHash] = try? library.contentHashStatus() }
         statuses[.metadata] = try? library.metadataSweepStatus()
         statuses[.signal] = try? library.signalStatus()
+        statuses[.textFiles] = try? library.textFileStatus()
         if let libraryID = try library.info()?.libraryID {
             statuses[.thumbnails] = try? library.thumbnailStatus(libraryID: libraryID)
         }
@@ -151,6 +155,9 @@ extension LocalLibraryService {
         case (.forgetFailures, .metadata): try library.retryMetadataSweepFailures()
         case (.forgetFailures, .signal): try library.retrySignalFailures()
         case (.forgetFailures, .thumbnails): try library.retryThumbnailFailures()
+        // It keeps no failures: every run looks again.
+        case (.forgetFailures, .textFiles): break
+        case (.forgetEverything, .textFiles): try library.resetTextFiles()
         case (.forgetEverything, .contentHash): try library.resetContentHashes()
         case (.forgetEverything, .metadata): try library.resetMetadataSweepAll()
         case (.forgetEverything, .signal): try library.resetSignalFindings()
@@ -161,6 +168,7 @@ extension LocalLibraryService {
         case .contentHash: _ = try await runner.enqueueUnlessPending(ContentHashJob.self)
         case .metadata: _ = try await runner.enqueueUnlessPending(MetadataSweepJob.self)
         case .signal: _ = try await runner.enqueueUnlessPending(MediaSignalJob.self)
+        case .textFiles: _ = try await runner.enqueueUnlessPending(TextFileJob.self)
         case .thumbnails:
             if let libraryID { _ = try await ThumbnailBatchJob.enqueueUnlessPending(on: runner, libraryID: libraryID) }
         }

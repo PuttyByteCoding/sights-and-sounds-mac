@@ -310,6 +310,10 @@ struct PaletteInventory {
                 .do, "Write Tags to Filtered Items", symbol: "square.and.pencil",
                 unavailable: model.visibleItems.isEmpty ? "needs items in the grid" : nil
             ) { model.writeTagsToFilteredItems() },
+            PaletteCommand(
+                .do, "Find Text Files", symbol: "doc.text.magnifyingglass",
+                keywords: ["notes", "txt", "sidecar", "tag analysis"], detail: "Library"
+            ) { model.findTextFiles() },
         ]
         commands += SearchCommand.allCases.map { command in
             PaletteCommand(

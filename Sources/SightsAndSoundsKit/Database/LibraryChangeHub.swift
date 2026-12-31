@@ -20,7 +20,7 @@ public enum LibraryChangeDomain: String, Sendable, Hashable, CaseIterable {
 
     var tables: [String] {
         switch self {
-        case .items: ["mediaItem"]
+        case .items: ["mediaItem", "textFileState"]
         case .tagging: ["mediaItemTag", "mediaItemFieldValue"]
         case .vocabulary: ["tagCategory", "tag", "tagAlias", "fieldDefinition", "tagKeyBinding"]
         case .sources: ["source"]

@@ -1290,6 +1290,18 @@ final class BrowseModel {
     }
 
     /// Queue a job and start the queue, without waiting for it.
+    /// Look for every file's own text file, for the Has Text File filter.
+    func findTextFiles() {
+        let service = service
+        Task {
+            do {
+                try await service.startSweep(.textFiles, after: .nothing)
+            } catch {
+                errorMessage = "\(error)"
+            }
+        }
+    }
+
     private func start(_ request: JobRequest) {
         start([request])
     }

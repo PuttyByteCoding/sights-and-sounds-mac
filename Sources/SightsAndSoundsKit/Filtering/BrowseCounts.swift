@@ -23,9 +23,12 @@ public struct BrowseCounts: Sendable, Equatable, Codable {
     public var byStatus: [StatusFlag: Int] = [:]
     /// The status flags to offer. Identical File is counted only in a
     /// library that uses MD5; in another there are no hashes, or old
-    /// ones, and the row would say "0" about files nobody compared.
+    /// ones, and the row would say "0" about files nobody compared. Has
+    /// Text File, likewise, says 0 only when every file was looked for.
     public var offeredFlags: [StatusFlag] {
-        StatusFlag.allCases.filter { $0 != .identicalFile || byStatus[$0] != nil }
+        StatusFlag.allCases.filter {
+            ($0 != .identicalFile && $0 != .hasTextFile) || byStatus[$0] != nil
+        }
     }
     /// Counted across EVERY kind, not just the selected ones — the media
     /// type rows are the one place the selection must not narrow the
@@ -189,6 +192,9 @@ extension LibraryDatabase {
                 for (index, flag) in flags.enumerated() {
                     counts.byStatus[flag] = row["f\(index)"] as Int? ?? 0
                 }
+            }
+            if counts.byStatus[.hasTextFile] == 0, try Self.textFilesUnknown(db) {
+                counts.byStatus[.hasTextFile] = nil
             }
 
             let base = FilterCompiler.Baseline.sql(.all)
